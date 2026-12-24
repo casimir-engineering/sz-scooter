@@ -3,6 +3,7 @@ package com.intuition.szscooter.record
 import android.content.Context
 import android.provider.Settings
 import android.util.Log
+import com.intuition.szscooter.LastVolts
 import com.intuition.szscooter.Vehicle
 import com.intuition.szscooter.core.RideSummary
 import com.intuition.szscooter.core.Volts
@@ -110,11 +111,23 @@ internal class Recordings(private val context: Context, vehicle: Vehicle) {
         return if (peaked.startVolts == null) withVolts(peaked) else peaked
     }
 
+    /** Not on the main thread. The last voltages in the recording of a ride. */
+    fun lastVolts(rideMs: Long): LastVolts? {
+        var last: LastVolts? = null
+        rows(rideMs, Stream.BATTERY, "time_ms", "pack_v", *CELLS) { v ->
+            val time = v[0]?.toLongOrNull() ?: return@rows
+            val pack = v[1]?.toFloatOrNull()?.takeIf { it > 0 } ?: return@rows
+            if (last.let { it != null && time < it.timeMs }) return@rows
+            val cells = v.drop(2).mapNotNull { it?.toFloatOrNull() }
+            last = LastVolts(time, pack, cells.takeIf { it.isNotEmpty() }?.average()?.toFloat(), cells.minOrNull())
+        }
+        return last
+    }
+
     /** The first and the last voltage of the ride, when its recording was already running then. */
     private fun withVolts(ride: RideSummary): RideSummary {
-        val cells = List(32) { "cell_${it + 1}_v" }
         var first: Pair<Long, Volts>? = null; var last = first
-        rows(ride.startMs, Stream.BATTERY, "time_ms", "pack_v", "current_a", *cells.toTypedArray()) { v ->
+        rows(ride.startMs, Stream.BATTERY, "time_ms", "pack_v", "current_a", *CELLS) { v ->
             val time = v[0]?.toLongOrNull() ?: return@rows
             val pack = v[1]?.toFloatOrNull()?.takeIf { it > 0 } ?: return@rows
             // A charger would lift the last one.
@@ -161,6 +174,7 @@ internal class Recordings(private val context: Context, vehicle: Vehicle) {
     companion object {
         private const val TAG = "SzScooterRecordings"
         const val PART = ".rec"
+        private val CELLS = Array(32) { "cell_${it + 1}_v" }
         private const val NEAR_MS = 60_000L
 
         fun remove(folder: File) {

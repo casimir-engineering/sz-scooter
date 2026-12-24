@@ -10,6 +10,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.intuition.szscooter.LinkState
 import com.intuition.szscooter.LiveState
 import com.intuition.szscooter.R
 import kotlin.math.abs
@@ -53,11 +54,17 @@ class BatteryScreen(host: Host) : PageScreen(host) {
     private val cells = CellsView(look, fmt)
     private val cellsText = look.text(16f, look.medium, look.ink2)
     private val cellsBlock = look.column()
-    private val voltage = look.column()
-    private val pack: FactRow
-    private val cell: FactRow
-    private val lowest: FactRow
-    private val readAt: FactRow
+    private val pack = Stat(look, R.string.volts_pack, 32f)
+    private val cell = Stat(look, R.string.volts_cell, 32f)
+    private val lowest = Stat(look, R.string.volts_lowest, 32f)
+    private val readAt = look.text(16f, look.medium, look.ink2)
+    private val voltage = look.column().apply {
+        add(LinearLayout(look.context).apply {
+            listOf(pack, cell, lowest).forEachIndexed { i, v -> add(v, width = 0, weight = 1f, start = if (i == 0) 0 else look.dp(14)) }
+        })
+        add(readAt, top = look.dp(10))
+        add(View(look.context), height = look.dp(26))
+    }
     private val health = look.text(16f, look.medium, look.ink2)
     private val fullRange: FactRow
     private val used: FactRow
@@ -78,6 +85,8 @@ class BatteryScreen(host: Host) : PageScreen(host) {
 
     init {
         title.setText(R.string.your_battery)
+        // Known from the last reading, also while the battery is out of reach.
+        body.add(voltage, top = look.dp(8))
         body.add(LinearLayout(look.context).apply {
             add(capacity, width = -2)
             add(look.text(28f, look.medium, look.ink2).apply { setText(R.string.unit_ah) }, width = -2, start = look.dp(8))
@@ -90,13 +99,6 @@ class BatteryScreen(host: Host) : PageScreen(host) {
         body.add(View(look.context), height = look.dp(18))
         fullRange = fact(R.string.full_charge)
         used = fact(R.string.full_charges)
-
-        // Known from the last reading, also while the battery is out of reach.
-        fun row(id: Int) = FactRow(look, look.str(id), null).also { voltage.add(it) }
-        voltage.add(heading(R.string.voltage))
-        voltage.add(View(look.context), height = look.dp(10))
-        pack = row(R.string.volts_pack); cell = row(R.string.volts_cell); lowest = row(R.string.volts_lowest); readAt = row(R.string.volts_read)
-        body.add(voltage, top = look.dp(24))
 
         cellsBlock.add(heading(R.string.cells))
         cellsBlock.add(cells, top = look.dp(10))
@@ -167,10 +169,12 @@ class BatteryScreen(host: Host) : PageScreen(host) {
         which(s)
         voltage.show(s.volts != null)
         s.volts?.let { v ->
-            pack.value.put(look.str(R.string.volts_value, fmt.fixed(v.pack, 2)))
-            cell.show(v.cell != null); v.cell?.let { cell.value.put(look.str(R.string.volts_value, fmt.fixed(it, 3))) }
-            lowest.show(v.lowest != null); v.lowest?.let { lowest.value.put(look.str(R.string.volts_value, fmt.fixed(it, 3))) }
-            readAt.value.put(fmt.moment(v.timeMs))
+            val unit = look.str(R.string.unit_v)
+            pack.set(fmt.fixed(v.pack, 1), unit)
+            cell.set(v.cell?.let { fmt.fixed(it, 2) } ?: Reading.DASH, unit)
+            lowest.set(v.lowest?.let { fmt.fixed(it, 2) } ?: Reading.DASH, unit)
+            readAt.show(s.link != LinkState.CONNECTED)
+            readAt.put(look.str(R.string.volts_read, fmt.moment(v.timeMs)))
         }
         val b = s.engine.battery
         if (known != (b != null)) { known = b != null; measured.forEach { it.show(b != null) } }

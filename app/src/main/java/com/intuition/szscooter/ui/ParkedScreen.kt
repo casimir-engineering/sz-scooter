@@ -23,7 +23,7 @@ import com.intuition.szscooter.update.Updates
 class ParkedScreen(host: Host) : Screen(host) {
     val vehicle = host.controller.live.vehicle
     private val bicycle = vehicle == Vehicle.BICYCLE
-    private val vehicles = IconSwitch(look, Vehicle.entries.map { it.icon }, Vehicle.entries.map { it.title }) { host.choose(Vehicle.entries[it]) }
+    private val vehicles = IconSwitch(look, Vehicle.entries.map { it.icon }, Vehicle.entries.map { it.title }, room = 9) { host.choose(Vehicle.entries[it]) }
         .apply { set(vehicle.ordinal) }
 
     // ---------- The sign: numbers, or words when there are none ----------
@@ -95,12 +95,12 @@ class ParkedScreen(host: Host) : Screen(host) {
     private val start = look.button(R.string.start_ride) { host.beginRide() }.apply { textSize = 22f; minHeight = look.dp(68) }
     private val record = RecordRow(look, R.string.record_everything, if (bicycle) R.string.record_bicycle_hint else R.string.record_everything_hint) { host.controller.recordEverything = it; show(host.controller.live) }
     private val rideBlock = look.column().apply {
-        if (!bicycle) add(heading(R.string.who), top = look.dp(26))
+        if (!bicycle) add(heading(R.string.who), top = look.dp(18))
         if (!bicycle) add(look.row().apply {
             add(one, width = 0, weight = 1f, height = -1); add(two, width = 0, weight = 1f, height = -1, start = look.dp(12))
-        }, top = look.dp(12))
-        add(start, top = look.dp(if (bicycle) 18 else 14))
-        add(record, top = look.dp(8))
+        }, top = look.dp(10))
+        add(start, top = look.dp(if (bicycle) 18 else 12))
+        add(record, top = look.dp(4))
     }
 
     /** Where the scooter was left, with the last ride leading there. Made when there is something to show. */
@@ -127,7 +127,8 @@ class ParkedScreen(host: Host) : Screen(host) {
     private val learning = look.text(16f, look.medium, look.ink2).apply { setText(R.string.learning) }
     private val fullRange = FactRow(look, look.str(R.string.full_charge), null)
     private val weakest = FactRow(look, look.str(R.string.weakest_cell), null)
-    private val voltage = FactRow(look, look.str(R.string.voltage), null)
+    private val voltage = FactRow(look, look.str(R.string.ride_volts), null)
+    private val cellVoltage = FactRow(look, look.str(R.string.ride_cell_volts), null)
     private val temperature = FactRow(look, look.str(R.string.temperature), null)
     private val batteryBlock = look.column().apply {
         background = look.pressable(null, look.ink, 14f)
@@ -144,7 +145,7 @@ class ParkedScreen(host: Host) : Screen(host) {
             add(label, width = 0, weight = 1f, start = look.dp(12))
         }, top = look.dp(8))
         add(learning, top = look.dp(6))
-        add(fullRange, top = look.dp(14)); add(voltage); add(weakest); add(temperature)
+        add(fullRange, top = look.dp(14)); add(voltage); add(cellVoltage); add(weakest); add(temperature)
     }
     private val ridesHeading = heading(R.string.rides)
 
@@ -152,10 +153,10 @@ class ParkedScreen(host: Host) : Screen(host) {
 
     private val header = look.column().apply {
         add(look.row().apply {
-            add(look.text(26f, look.bold).apply { setText(vehicle.title); isAccessibilityHeading = true }, width = 0, weight = 1f)
-            add(vehicles, width = look.dp(152), height = look.dp(56))
-        }, top = look.dp(8))
-        add(sign, top = look.dp(12), height = look.dp(380))
+            add(look.text(24f, look.bold).apply { setText(vehicle.title); isAccessibilityHeading = true }, width = 0, weight = 1f)
+            add(vehicles, width = look.dp(116), height = look.dp(42))
+        }, top = look.dp(6))
+        add(sign, top = look.dp(10), height = look.dp(380))
         add(update, top = look.dp(14))
         add(rideBlock)
         add(parkingBlock, top = look.dp(26))
@@ -198,11 +199,17 @@ class ParkedScreen(host: Host) : Screen(host) {
             val width = View.MeasureSpec.getSize(w) - paddingLeft - paddingRight
             val side = maxOf(look.dp(20), (width - look.dp(600)) / 2)
             if (list.paddingLeft != side) list.setPadding(side, 0, side, list.paddingBottom)
-            val tall = (View.MeasureSpec.getSize(h) * 0.47f).toInt().coerceIn(look.dp(330), look.dp(440))
+            // Everything down to "Record everything" belongs on the first page: the sign gets the room the rest leaves.
+            val first = View.MeasureSpec.getSize(h) - paddingTop - list.paddingBottom + look.dp(8)
+            val rest = (0..header.indexOfChild(rideBlock)).map(header::getChildAt).filter { it.visibility != View.GONE }.sumOf { v ->
+                if (v !== sign) v.measure(View.MeasureSpec.makeMeasureSpec((width - side * 2).coerceAtLeast(0), View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+                (v.layoutParams as LinearLayout.LayoutParams).topMargin + if (v === sign) 0 else v.measuredHeight
+            }
+            val tall = (first - rest).coerceIn(look.dp(240f * look.textScale).toInt(), look.dp(440))
             // Before there is a battery the sign is the whole screen.
             val alone = rideBlock.visibility == View.GONE && rides.isEmpty()
             sign.minimumHeight = if (alone) View.MeasureSpec.getSize(h) - paddingTop - list.paddingBottom - look.dp(16)
-                                 else (tall * (0.7f + 0.3f * look.textScale)).toInt()
+                                 else tall
             words.minimumHeight = sign.minimumHeight - sign.paddingTop - sign.paddingBottom
             sign.layoutParams.height = if (words.visibility == View.VISIBLE) -2 else sign.minimumHeight
             if (bicycle) { sign.minimumHeight = look.dp(250); cycled.minimumHeight = sign.minimumHeight - sign.paddingTop - sign.paddingBottom; sign.layoutParams.height = -2 }
@@ -332,6 +339,8 @@ class ParkedScreen(host: Host) : Screen(host) {
         weakest.value.put(look.str(R.string.weakest_value, battery.weakestCell + 1, fmt.fixed(kotlin.math.abs(battery.weakestCellLagV), 3)))
         voltage.show(s.volts != null)
         s.volts?.let { voltage.value.put(look.str(R.string.volts_value, fmt.fixed(it.pack, 1))) }
+        cellVoltage.show(s.volts?.cell != null)
+        s.volts?.cell?.let { cellVoltage.value.put(look.str(R.string.volts_value, fmt.fixed(it, 2))) }
         val hottest = sample?.temperaturesC?.maxOrNull()
         temperature.show(hottest != null)
         hottest?.let { temperature.value.put(look.str(R.string.celsius, fmt.whole(it))) }

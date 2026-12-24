@@ -24,11 +24,11 @@ class PeopleButton(private val look: Look, people: Int) : LinearLayout(look.cont
     init {
         orientation = VERTICAL
         gravity = Gravity.CENTER
-        minimumHeight = look.dp(132)
-        setPadding(look.dp(8), look.dp(12), look.dp(8), look.dp(12))
-        add(figure, width = LayoutParams.WRAP_CONTENT, height = look.dp(38))
-        add(name, top = look.dp(8), width = LayoutParams.WRAP_CONTENT)
-        add(range, top = look.dp(4), width = LayoutParams.WRAP_CONTENT)
+        minimumHeight = look.dp(112)
+        setPadding(look.dp(8), look.dp(8), look.dp(8), look.dp(8))
+        add(figure, width = LayoutParams.WRAP_CONTENT, height = look.dp(32))
+        add(name, top = look.dp(6), width = LayoutParams.WRAP_CONTENT)
+        add(range, top = look.dp(3), width = LayoutParams.WRAP_CONTENT)
         isClickable = true; isFocusable = true
     }
 
@@ -54,13 +54,13 @@ class PeopleButton(private val look: Look, people: Int) : LinearLayout(look.cont
 
 /** A small switch of two drawings, such as one figure or two while riding. */
 @SuppressLint("ViewConstructor")
-class IconSwitch(private val look: Look, icons: List<Int>, names: List<Int>, private val pick: (Int) -> Unit) : LinearLayout(look.context) {
+class IconSwitch(private val look: Look, icons: List<Int>, names: List<Int>, room: Int = 14, private val pick: (Int) -> Unit) : LinearLayout(look.context) {
     private var chosen = -1
     private val halves = icons.mapIndexed { i, icon ->
         ImageView(look.context).apply {
             setImageResource(icon)
             scaleType = ImageView.ScaleType.CENTER_INSIDE
-            setPadding(look.dp(6), look.dp(14), look.dp(6), look.dp(14))
+            setPadding(look.dp(6), look.dp(room), look.dp(6), look.dp(room))
             contentDescription = look.str(names[i])
             isClickable = true; isFocusable = true
             accessibilityDelegate = AsButton

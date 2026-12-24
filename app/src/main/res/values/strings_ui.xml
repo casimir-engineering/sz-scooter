@@ -247,13 +247,12 @@
     <string name="slope_spoken">Colors for how steep the road is: light blue for 10 percent and more going down, through green to white on the flat, yellow at 3 percent going up, orange at 6 to 10, red at 15 and more</string>
     <string name="unit_v">V</string>
     <string name="unit_percent">%</string>
-    <string name="voltage">Voltage</string>
     <string name="volts_value">%1$s V</string>
     <string name="volts_from_to">%1$s → %2$s V</string>
     <string name="volts_pack">Whole battery</string>
     <string name="volts_cell">Average cell</string>
     <string name="volts_lowest">Lowest cell</string>
-    <string name="volts_read">Last read</string>
+    <string name="volts_read">Last read: %1$s</string>
     <string name="ride_lowest">Lowest cell %1$s V</string>
     <string name="ride_volts">Battery voltage</string>
     <string name="ride_cell_volts">Average cell voltage</string>

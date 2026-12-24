@@ -481,6 +481,21 @@ class RideController(context: Context) : Controller {
         }
     }
 
+    /** Until the battery is in reach again, its last voltages are those at the end of the last recorded ride. */
+    private fun lookUpVolts() {
+        if (settings.voltsLookedUp) return
+        val recordings = books.getValue(Vehicle.SCOOTER).recordings
+        val from = settings.address
+        val rides = if (lastVolts == null && from != null) recordings.all.sortedDescending() else emptyList()
+        exportWorker.execute {
+            val found = try { rides.firstNotNullOfOrNull(recordings::lastVolts) } catch (e: Exception) { Log.w(TAG, "No last voltages", e); null }
+            main.post {
+                settings.voltsLookedUp = true
+                if (found != null && lastVolts == null && settings.address == from) { lastVolts = found; settings.lastVolts = found; changed() }
+            }
+        }
+    }
+
     override fun rides(): List<RideSummary> = store.rides()
     override fun ride(startMs: Long): RideSummary? = store.ride(startMs)
     override fun deleteRide(startMs: Long) {
@@ -714,6 +729,7 @@ class RideController(context: Context) : Controller {
         note("started, ${Recorder.phone(this.context)}")
         (this.context as? Application)?.registerActivityLifecycleCallbacks(Screens())
         resumeUnfinishedRide()
+        lookUpVolts()
         redrawOldRides()
     }
 

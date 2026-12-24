@@ -45,6 +45,11 @@ internal class RideSettings(context: Context) {
         get() = prefs.getBoolean("voltsKept", false)
         set(value) = prefs.edit { putBoolean("voltsKept", value) }
 
+    /** The last voltages have been looked up in the recordings, from before the app kept them by themselves. */
+    var voltsLookedUp: Boolean
+        get() = prefs.getBoolean("voltsLookedUp", false)
+        set(value) = prefs.edit { putBoolean("voltsLookedUp", value) }
+
     var lastVolts: LastVolts?
         get() = prefs.getString("last_volts", null)?.split(',')?.let { p ->
             LastVolts(p[0].toLongOrNull() ?: return@let null, p.getOrNull(1)?.toFloatOrNull() ?: return@let null,

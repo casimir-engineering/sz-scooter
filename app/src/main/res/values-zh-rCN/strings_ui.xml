@@ -233,13 +233,12 @@
     <string name="slope_spoken">颜色表示坡度：下坡 10% 及以上为浅蓝色，经绿色到平路的白色，上坡 3% 为黄色，6% 到 10% 为橙色，15% 及以上为红色</string>
     <string name="unit_v">V</string>
     <string name="unit_percent">%</string>
-    <string name="voltage">电压</string>
     <string name="volts_value">%1$s V</string>
     <string name="volts_from_to">%1$s → %2$s V</string>
     <string name="volts_pack">整块电池</string>
     <string name="volts_cell">电芯平均</string>
     <string name="volts_lowest">最低电芯</string>
-    <string name="volts_read">上次读取</string>
+    <string name="volts_read">上次读取：%1$s</string>
     <string name="ride_lowest">最低电芯 %1$s V</string>
     <string name="ride_volts">电池电压</string>
     <string name="ride_cell_volts">电芯平均电压</string>
