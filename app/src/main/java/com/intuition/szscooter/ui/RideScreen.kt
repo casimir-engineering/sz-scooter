@@ -13,6 +13,7 @@ import com.intuition.szscooter.R
 class RideScreen(host: Host) : Screen(host) {
     private val sign = RideSign(look)
     private val profile = ProfileView(look, fmt, detailed = false)
+    private val scale = ScaleView(look, fmt)
     private val now = Stat(look, R.string.stat_now)
     private val average = Stat(look, R.string.stat_average)
     private val power = Stat(look, R.string.stat_power)
@@ -36,7 +37,7 @@ class RideScreen(host: Host) : Screen(host) {
         }
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) = place(r - l, b - t)
     }.apply {
-        addView(sign); addView(profile); stats.forEach { addView(it) }
+        addView(sign); addView(profile); addView(scale); stats.forEach { addView(it) }
         addView(people); addView(float); addView(end); addView(mark)
     }
     override val view: View get() = layout
@@ -86,6 +87,10 @@ class RideScreen(host: Host) : Screen(host) {
         y -= gap + look.dp(6) + statH * 2 + statGap
         stats.forEachIndexed { i, v -> put(v, x + inset + (column + gap) * (i % 3), y + (statH + statGap) * (i / 3), column, statH) }
         y -= look.dp(16)
+        // On a small screen the speed needs the room more.
+        val legend = if (h >= look.dp(if (wide) 300 else 640)) scale.wantedHeight else 0
+        put(scale, x + inset, y - legend, w - inset * 2, legend)
+        if (legend > 0) y -= legend + look.dp(8)
         if (wide) put(profile, x, top + look.dp(4), w, y - top - look.dp(4))
         else {
             val strip = (h * 0.12f).toInt().coerceIn(look.dp(44), look.dp(110))

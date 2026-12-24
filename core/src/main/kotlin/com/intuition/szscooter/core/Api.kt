@@ -101,14 +101,17 @@ data class RangeEstimate(
     val whPerKm: Float,
 )
 
-/** One point of the ride's trace, about every 50 m. */
+/** One point of the ride's trace, about every 25 m; farther apart on long rides. */
 data class TracePoint(
     val meters: Float,
     val altitudeM: Float?,
+    /** What the stretch that ends here took, regen subtracted: below 0 it gave more than it took. */
     val whPerKm: Float,
     val speedKmh: Float,
     val lat: Double,
     val lon: Double,
+    /** What braking put back into the battery on that stretch; null when unknown, as in rides from before it was counted. */
+    val regenWh: Float? = null,
 )
 
 data class RideProgress(
@@ -126,6 +129,8 @@ data class RideProgress(
     val maxKmh: Float,
     val percentUsed: Float,
     val trace: List<TracePoint>,
+    /** What braking put back into the battery; [wh] is after it. null while no battery has been heard. */
+    val regenWh: Float? = null,
 )
 
 /** A finished ride, as kept in the list. */
@@ -145,6 +150,8 @@ data class RideSummary(
     val startPercent: Float?,
     val endPercent: Float?,
     val trace: List<TracePoint>,
+    /** What braking put back into the battery; [wh] is after it. null when unknown. */
+    val regenWh: Float? = null,
 )
 
 /** What the engine knows right now. */

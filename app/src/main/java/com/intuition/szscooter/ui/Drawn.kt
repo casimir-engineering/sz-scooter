@@ -61,14 +61,14 @@ class Stat(private val look: Look, label: Int, private val size: Float = 30f) : 
     }
 }
 
-/** The road so far as a silhouette, yellow where it cost the most. */
+/** The road so far as a silhouette, in the colors of [CostScale]. In detail, bars under the road show what braking put back. */
 @SuppressLint("ViewConstructor")
 class ProfileView(private val look: Look, private val fmt: Fmt, private val detailed: Boolean) : View(look.context) {
-    private val steps = 7
+    private val steps = CostScale.SHADES
     private val paths = Array(steps) { Path() }
-    private val paints = Array(steps) { i ->
-        Paint().apply { color = mix(look.ink, look.warn, i / (steps - 1f)) }
-    }
+    private val paints = Array(steps) { i -> Paint().apply { color = CostScale.color(i) } }
+    private val back = Path()
+    private val backPaint = Paint().apply { color = CostScale.REGEN }
     private val basePaint = Paint().apply { color = look.line }
     private val text = look.paint(look.medium, look.dp(14f * look.textScale), look.ink2)
     private var trace: List<TracePoint> = emptyList()
@@ -86,13 +86,15 @@ class ProfileView(private val look: Look, private val fmt: Fmt, private val deta
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) = build()
 
     private val textRoom get() = if (detailed) text.textSize * 1.5f else 0f
+    private val backRoom get() = if (detailed && trace.any { (it.regenWh ?: 0f) > 0 }) look.dp(28f) else 0f
+    private val ground get() = height - textRoom - backRoom
 
     private fun build() {
-        paths.forEach { it.rewind() }
+        paths.forEach { it.rewind() }; back.rewind()
         highText = ""
         if (trace.isEmpty() || width == 0) return
         val top = textRoom
-        val bottom = height - textRoom - look.dp(1.5f)
+        val bottom = ground - look.dp(1.5f)
         val total = max(trace.last().meters, if (detailed) 1f else 1000f)
         // Points without an altitude keep the last one known.
         val alt = FloatArray(trace.size)
@@ -101,7 +103,6 @@ class ProfileView(private val look: Look, private val fmt: Fmt, private val deta
             trace[i].altitudeM?.let { last = it }
             alt[i] = last
         }
-        val costs = trace.costs()
         val low = alt.min(); val high = alt.max()
         // A flat road stays flat: small bumps are not blown up to the full height.
         val span = max(high - low, 25f)
@@ -110,9 +111,15 @@ class ProfileView(private val look: Look, private val fmt: Fmt, private val deta
         for (i in trace.indices) {
             val x1 = trace[i].meters / total * width
             val y1 = y(alt[i])
-            paths[(costs[i] * (steps - 1) + 0.5f).toInt()].run {
+            paths[CostScale.shade(trace[i].whPerKm)].run {
                 // Half a pixel of overlap hides the seam between two slices.
                 moveTo(x0, bottom); lineTo(x0, y0); lineTo(x1 + 0.6f, y1); lineTo(x1 + 0.6f, bottom); close()
+            }
+            val meters = trace[i].meters - if (i > 0) trace[i - 1].meters else 0f
+            val gave = (trace[i].regenWh ?: 0f) / meters.coerceAtLeast(1f) * 1000
+            if (detailed && gave > 0.5f) {
+                val deep = (gave / -CostScale.LOW).coerceAtMost(1f) * (backRoom - look.dp(4f))
+                back.addRect(x0, ground + look.dp(2f), x1 + 0.6f, ground + look.dp(2f) + deep, Path.Direction.CW)
             }
             x0 = x1; y0 = y1
         }
@@ -127,7 +134,8 @@ class ProfileView(private val look: Look, private val fmt: Fmt, private val deta
 
     override fun onDraw(canvas: Canvas) {
         for (i in 0 until steps) if (!paths[i].isEmpty) canvas.drawPath(paths[i], paints[i])
-        val bottom = height - textRoom
+        canvas.drawPath(back, backPaint)
+        val bottom = ground
         canvas.drawRect(0f, bottom - look.dp(1.5f), width.toFloat(), bottom, basePaint)
         if (!detailed || trace.isEmpty()) return
         canvas.drawText(highText, highX, highY, text)
@@ -141,14 +149,6 @@ class ProfileView(private val look: Look, private val fmt: Fmt, private val deta
 fun mix(a: Int, b: Int, t: Float): Int {
     fun c(shift: Int) = ((a shr shift and 255) * (1 - t) + (b shr shift and 255) * t).toInt() shl shift
     return 0xFF000000.toInt() or c(16) or c(8) or c(0)
-}
-
-/** How much each stretch took compared with the whole ride: 0 for the usual or less, 1 for nearly twice as much. */
-fun List<TracePoint>.costs(): FloatArray {
-    var used = 0f; var from = 0f
-    for (p in this) { used += p.whPerKm * (p.meters - from); from = p.meters }
-    val average = (used / from.coerceAtLeast(1f)).coerceAtLeast(1f)
-    return FloatArray(size) { ((this[it].whPerKm / average - 0.9f) / 0.9f).coerceIn(0f, 1f) }
 }
 
 /** Every cell as a small bar, the weakest in yellow with its number. */

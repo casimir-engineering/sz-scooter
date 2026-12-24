@@ -1,6 +1,7 @@
 package com.intuition.szscooter.core
 
 import com.intuition.szscooter.core.ride.OpenRide
+import com.intuition.szscooter.core.ride.Regen
 import com.intuition.szscooter.core.ride.RideJson
 import com.intuition.szscooter.core.ride.RideJson.num
 import com.intuition.szscooter.core.ride.RideJson.nums
@@ -142,12 +143,15 @@ class RideEngineImpl(saved: String?) : RideEngine {
         val meters = road - roadAtBms
         val wh: Double
         val ah: Double
+        var back = 0.0
         val blind = lastFix.let { it == null || sample.timeMs - it.timeMs > GAP_MS }
         if (gapMs > GAP_MS && blind) owed = if (gapMs <= BRIDGE_MS) Owed.ESTIMATE else Owed.LEAVE_OUT
         when {
             gapMs <= GAP_MS -> {
                 wh = (lastW + w) / 2 * hours
                 ah = (lastA + sample.currentA) / 2 * hours
+                // Standing still, only a charger puts anything back.
+                if (blind || speed > 0 || meters > 0) back = Regen.between(lastW, w) * hours
             }
             gapMs <= BRIDGE_MS -> {
                 cutter.spoil()
@@ -164,7 +168,7 @@ class RideEngineImpl(saved: String?) : RideEngine {
         }
         spentWh += wh
         paidRoad += meters
-        ride?.let { it.wh += wh; it.ah += ah; it.paidMeters += meters }
+        ride?.let { it.wh += wh; it.ah += ah; it.paidMeters += meters; it.regen += back }
         val last = window.lastOrNull()
         if (last == null || paidRoad - last[0] >= 20) {
             window.addLast(doubleArrayOf(paidRoad, spentWh))
@@ -244,9 +248,7 @@ class RideEngineImpl(saved: String?) : RideEngine {
         owed = Owed.NOTHING
         lastFix = fix
         ride?.let {
-            // The first metres have no figure of their own yet.
-            val cost = whPerKmOver(maxMeters = 150.0, minMeters = 40.0) ?: if (sample != null && it.isNew) usualWhPerKm().toFloat() else null
-            it.trace(altitude.altitudeM, cost, kmh(), fix.lat, fix.lon)
+            it.trace(altitude.altitudeM, if (it.meters < 200) usualWhPerKm().toFloat() else null, kmh(), fix.lat, fix.lon)
             followRide(it, fix)
         }
         cached = null

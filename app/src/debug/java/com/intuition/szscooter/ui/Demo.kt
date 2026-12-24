@@ -73,19 +73,21 @@ private class FakeController(val name: String, private val app: android.content.
             val start = now - i * 21L * 3600_000 - 3_000_000
             val trace = trace(km * 1000)
             list += RideSummary(start, start + (km * 150_000).toLong(), 1 + i % 2, km, (km * 130).toInt(), km * 31.4f, km * 0.52f,
-                29.3f + i * 0.7f, km * 9f, km * 8.4f, 27.6f, 47.2f, 82f, (82 - km * 1.9f).coerceAtLeast(6f), trace)
+                29.3f + i * 0.7f, km * 9f, km * 8.4f, 27.6f, 47.2f, 82f, (82 - km * 1.9f).coerceAtLeast(6f), trace,
+                if (i == 3) null else trace.sumOf { (it.regenWh ?: 0f).toDouble() }.toFloat())
         }
         if (name == "riding" || name == "recording" || name == "lost" || name == "cutoff" || name == "low") begin(8420f)
         if (name == "lost") link = LinkState.SEARCHING
         tick()
     }
 
-    private fun trace(meters: Float) = (1..(meters / 50).toInt().coerceIn(2, 900)).map { i ->
-        val x = i * 50f
+    private fun trace(meters: Float) = (1..(meters / 25).toInt().coerceIn(2, 1000)).map { i ->
+        val x = i * maxOf(25f, meters / 1000)
         fun alt(m: Float) = 34f + 22f * sin(m / 900f) + 31f * sin(m / 2300f + 1f) + 3f * sin(m / 170f)
-        val slope = (alt(x) - alt(x - 50)) / 50
-        TracePoint(x, alt(x), (29f + slope * 520f).coerceIn(-15f, 130f), 32f,
-            22.5410 + 0.012 * sin(x / 1900.0) + 0.004 * sin(x / 610.0), 114.0550 + 0.014 * sin(x / 2700.0 + 1) + 0.003 * sin(x / 450.0))
+        val slope = (alt(x) - alt(x - 25)) / 25
+        TracePoint(x, alt(x), (34f + slope * 620f + 26f * sin(x / 61f)), 32f,
+            22.5410 + 0.012 * sin(x / 1900.0) + 0.004 * sin(x / 610.0), 114.0550 + 0.014 * sin(x / 2700.0 + 1) + 0.003 * sin(x / 450.0),
+            ((-slope * 620f - 12f - 26f * sin(x / 61f)).coerceAtLeast(0f) * .025f))
     }
 
     private fun begin(meters: Float) {
@@ -99,7 +101,7 @@ private class FakeController(val name: String, private val app: android.content.
         seconds++
         ride?.let { r ->
             val km = r.km + speed() / 3600
-            val t = if (km * 1000 > (r.trace.lastOrNull()?.meters ?: 0f) + 50) trace(km * 1000) else r.trace
+            val t = if (km * 1000 > (r.trace.lastOrNull()?.meters ?: 0f) + 25) trace(km * 1000) else r.trace
             ride = r.copy(km = km, totalSeconds = r.totalSeconds + 1, movingSeconds = r.movingSeconds + 1, trace = t,
                 whPerKm = if (km < .3f) null else 31.2f + sin(seconds / 40f), climbM = r.climbM + 0.02f, people = people)
         }
@@ -143,7 +145,7 @@ private class FakeController(val name: String, private val app: android.content.
         val r = ride ?: return null
         ride = null
         val s = if (r.km < .1f) null else RideSummary(r.startMs, System.currentTimeMillis(), people, r.km, r.movingSeconds, r.wh, r.ah, r.whPerKm,
-            r.climbM, r.descentM, 29f, r.maxKmh, percent + 12, percent, r.trace)
+            r.climbM, r.descentM, 29f, r.maxKmh, percent + 12, percent, r.trace, r.trace.sumOf { (it.regenWh ?: 0f).toDouble() }.toFloat())
         if (s != null) list.add(0, s)
         tell(); return s
     }

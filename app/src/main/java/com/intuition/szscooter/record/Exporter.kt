@@ -116,17 +116,24 @@ internal class Exporter(
     private fun line(ride: ExportRide, s: RideSummary?, name: String, recorded: Boolean, damaged: Int): String = Csv()
         .add(name).add(ride.startMs).add(s?.endMs.takeIf { ride.finished }).add(ride.finished).add(s?.people).add(s?.km, 3)
         .add(s?.movingSeconds).add(s?.wh, 2).add(s?.ah, 3).add(s?.whPerKm, 2).add(s?.climbM, 1).add(s?.descentM, 1)
-        .add(s?.avgKmh, 2).add(s?.maxKmh, 2).add(s?.startPercent, 2).add(s?.endPercent, 2).add(recorded).add(damaged).take()
+        .add(s?.avgKmh, 2).add(s?.maxKmh, 2).add(s?.startPercent, 2).add(s?.endPercent, 2).add(recorded).add(damaged).add(s?.regenWh, 2).take()
 
     private fun track(ride: RideSummary, out: OutputStream) {
         val times = recordings.trackTimes(ride.startMs)
         val csv = Csv()
-        out.line("time_ms,distance_m,latitude_deg,longitude_deg,altitude_m,speed_km_h,wh_per_km")
+        out.line("time_ms,distance_m,latitude_deg,longitude_deg,altitude_m,speed_km_h,wh_per_km,regen_wh")
         var at = 0
         for (p in ride.trace) {
-            while (at + 1 < times.size && abs(times[at + 1].first - p.meters) <= abs(times[at].first - p.meters)) at++
-            val time = times.getOrNull(at)?.takeIf { abs(it.first - p.meters) <= 1f }?.second
-            csv.add(time).add(p.meters, 0).add(p.lat, 6).add(p.lon, 6).add(p.altitudeM, 1).add(p.speedKmh, 1).add(p.whPerKm, 1)
+            while (at + 1 < times.size && times[at + 1].first <= p.meters) at++
+            val a = times.getOrNull(at); val b = times.getOrNull(at + 1)
+            val time = when {
+                a == null -> null
+                abs(a.first - p.meters) <= 1f -> a.second
+                b != null && p.meters in a.first..b.first && b.first - a.first < 200 ->
+                    a.second + ((b.second - a.second) * ((p.meters - a.first) / (b.first - a.first))).toLong()
+                else -> null
+            }
+            csv.add(time).add(p.meters, 0).add(p.lat, 6).add(p.lon, 6).add(p.altitudeM, 1).add(p.speedKmh, 1).add(p.whPerKm, 1).add(p.regenWh, 3)
             out.line(csv.take())
         }
     }
@@ -231,7 +238,7 @@ internal class Exporter(
             Stream.MESSAGES to "battery_messages.csv", Stream.NOTES to "notes.csv",
         )
         private const val RIDES_COLUMNS = "folder,time_ms,end_time_ms,finished,people,distance_km,moving_s,energy_wh," +
-            "charge_ah,wh_per_km,climb_m,descent_m,average_km_h,top_km_h,start_percent,end_percent,full_recording,damaged_blocks"
+            "charge_ah,wh_per_km,climb_m,descent_m,average_km_h,top_km_h,start_percent,end_percent,full_recording,damaged_blocks,regen_wh"
         private val FOLDER = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm", Locale.ROOT)
 
         fun folderName(startMs: Long): String = FOLDER.format(Instant.ofEpochMilli(startMs).atZone(ZoneId.systemDefault()))

@@ -65,6 +65,7 @@ internal class RideStore(private val context: Context) {
                     put("start_percent", ride.startPercent)
                     put("end_percent", ride.endPercent)
                     put("trace", pack(ride.trace))
+                    put("regen_wh", ride.regenWh)
                 }
                 database.writableDatabase
                     .insertWithOnConflict("rides", null, values, SQLiteDatabase.CONFLICT_REPLACE)
@@ -153,6 +154,7 @@ internal class RideStore(private val context: Context) {
         startPercent = c.floatOrNull(12),
         endPercent = c.floatOrNull(13),
         trace = trace,
+        regenWh = c.floatOrNull(14),
     )
 
     private fun Cursor.floatOrNull(column: Int) = if (isNull(column)) null else getFloat(column)
@@ -160,7 +162,7 @@ internal class RideStore(private val context: Context) {
     private fun pack(trace: List<TracePoint>): ByteArray {
         val bytes = ByteArrayOutputStream()
         DataOutputStream(DeflaterOutputStream(bytes)).use { out ->
-            out.writeByte(1)
+            out.writeByte(2)
             out.writeInt(trace.size)
             for (p in trace) {
                 out.writeFloat(p.meters)
@@ -169,6 +171,7 @@ internal class RideStore(private val context: Context) {
                 out.writeFloat(p.speedKmh)
                 out.writeInt((p.lat * 1e7).roundToInt())
                 out.writeInt((p.lon * 1e7).roundToInt())
+                out.writeFloat(p.regenWh ?: Float.NaN)
             }
         }
         return bytes.toByteArray()
@@ -177,7 +180,8 @@ internal class RideStore(private val context: Context) {
     private fun unpack(blob: ByteArray?): List<TracePoint> {
         if (blob == null) return emptyList()
         return DataInputStream(InflaterInputStream(ByteArrayInputStream(blob)).buffered()).use { input ->
-            if (input.readByte().toInt() != 1) return emptyList()
+            val version = input.readByte().toInt()
+            if (version !in 1..2) return emptyList()
             List(input.readInt()) {
                 TracePoint(
                     meters = input.readFloat(),
@@ -186,27 +190,30 @@ internal class RideStore(private val context: Context) {
                     speedKmh = input.readFloat(),
                     lat = input.readInt() / 1e7,
                     lon = input.readInt() / 1e7,
+                    regenWh = if (version == 1) null else input.readFloat().takeUnless { it.isNaN() },
                 )
             }
         }
     }
 
-    private class Database(context: Context) : SQLiteOpenHelper(context, "rides.db", null, 1) {
+    private class Database(context: Context) : SQLiteOpenHelper(context, "rides.db", null, 2) {
         override fun onCreate(db: SQLiteDatabase) = db.execSQL(
             "CREATE TABLE rides (start_ms INTEGER PRIMARY KEY, end_ms INTEGER NOT NULL, people INTEGER NOT NULL, " +
                 "km REAL NOT NULL, moving_s INTEGER NOT NULL, wh REAL NOT NULL, ah REAL NOT NULL, wh_per_km REAL, " +
                 "climb_m REAL NOT NULL, descent_m REAL NOT NULL, avg_kmh REAL NOT NULL, max_kmh REAL NOT NULL, " +
-                "start_percent REAL, end_percent REAL, trace BLOB)"
+                "start_percent REAL, end_percent REAL, trace BLOB, regen_wh REAL)"
         )
 
-        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+            if (oldVersion < 2) db.execSQL("ALTER TABLE rides ADD COLUMN regen_wh REAL")
+        }
     }
 
     private companion object {
         const val TAG = "SzScooterStore"
         val SUMMARY = arrayOf(
             "start_ms", "end_ms", "people", "km", "moving_s", "wh", "ah", "wh_per_km",
-            "climb_m", "descent_m", "avg_kmh", "max_kmh", "start_percent", "end_percent",
+            "climb_m", "descent_m", "avg_kmh", "max_kmh", "start_percent", "end_percent", "regen_wh",
         )
     }
 }

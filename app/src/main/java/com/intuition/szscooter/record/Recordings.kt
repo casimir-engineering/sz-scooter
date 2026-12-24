@@ -3,6 +3,12 @@ package com.intuition.szscooter.record
 import android.content.Context
 import android.provider.Settings
 import android.util.Log
+import com.intuition.szscooter.core.RideSummary
+import com.intuition.szscooter.core.record.BlockFile
+import com.intuition.szscooter.core.record.BlockInfo
+import com.intuition.szscooter.core.record.Csv
+import com.intuition.szscooter.core.record.Stream
+import com.intuition.szscooter.core.ride.Regen
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.EOFException
@@ -83,6 +89,33 @@ internal class Recordings(private val context: Context) {
         }
         points
     }).get()
+
+    // ---------- A ride drawn again ----------
+
+    /** Not on the main thread. The ride with its regen, or null when the recording cannot tell. */
+    fun regen(ride: RideSummary): RideSummary? {
+        val fixes = ArrayList<Regen.Fix>(); val power = ArrayList<Regen.Power>()
+        rows(ride.startMs, Stream.GPS, "time_ms", "latitude_deg", "longitude_deg", "speed_m_s") { v ->
+            fixes += Regen.Fix(v[0]?.toLongOrNull() ?: return@rows, v[1]?.toDoubleOrNull() ?: return@rows, v[2]?.toDoubleOrNull() ?: return@rows,
+                v[3]?.toDoubleOrNull() ?: return@rows)
+        }
+        rows(ride.startMs, Stream.BATTERY, "time_ms", "pack_v", "current_a") { v ->
+            power += Regen.Power(v[0]?.toLongOrNull() ?: return@rows, (v[1]?.toDoubleOrNull() ?: return@rows) * (v[2]?.toDoubleOrNull() ?: return@rows))
+        }
+        return Regen.retrace(ride, fixes.sortedBy { it.timeMs }, power.sortedBy { it.timeMs })
+    }
+
+    private inline fun rows(rideMs: Long, stream: Stream, vararg columns: String, each: (List<String?>) -> Unit) {
+        for (part in parts(rideMs)) BlockFile(part).use { file ->
+            for (place in file.places) {
+                if (place.info.stream != stream || place.info.kind != BlockInfo.ROWS) continue
+                val lines = (file.content(place) ?: continue).decodeToString().lineSequence().filter { it.isNotEmpty() }.iterator()
+                if (!lines.hasNext()) continue
+                val at = Csv.split(lines.next()).let { own -> columns.map(own::indexOf) }
+                for (line in lines) { val fields = Csv.split(line); each(at.map { fields.getOrNull(it) }) }
+            }
+        }
+    }
 
     // ---------- One clock for the whole ride ----------
 

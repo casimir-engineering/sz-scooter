@@ -63,7 +63,8 @@ class MapScreen(host: Host, startMs: Long?) : PageScreen(host) {
             body.add(look.text(22f, look.semibold).apply {
                 text = listOfNotNull(brief(ride), ride.whPerKm?.let { look.str(R.string.wh_km_value, fmt.one(it)) }).joinToString("  ·  ")
             })
-            body.add(look.text(16f, look.medium, look.ink2).apply { setText(R.string.profile_hint) }, top = look.dp(6))
+            body.add(ScaleView(look, fmt), top = look.dp(12))
+            body.add(look.text(16f, look.medium, look.ink2).apply { setText(R.string.profile_green) }, top = look.dp(6))
             map.set(ride.trace, null)
             map.lookAt(ride.trace.map { it.lat to it.lon })
         }

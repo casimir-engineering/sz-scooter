@@ -191,12 +191,11 @@ class RoadMap(private val look: Look, private val still: Boolean) : FrameLayout(
 
     private fun at(lat: Double, lon: Double) = String.format(Locale.ROOT, "[%.6f,%.6f]", lon, lat)
 
-    /** From white to yellow where it used the most, like the profile of the ride. */
+    /** In the colors of the scale, like the profile of the ride. */
     private fun road(): String {
         if (ride.size < 2) return NOTHING
-        val costs = ride.costs()
         return ride.indices.drop(1).joinToString(",", """{"type":"FeatureCollection","features":[""", "]}") { i ->
-            val color = String.format(Locale.ROOT, "#%06X", mix(0xFFFFFFFF.toInt(), look.warn, costs[i]) and 0xFFFFFF)
+            val color = String.format(Locale.ROOT, "#%06X", CostScale.color(CostScale.shade(ride[i].whPerKm)) and 0xFFFFFF)
             val a = ride[i - 1]; val b = ride[i]
             """{"type":"Feature","properties":{"color":"$color"},"geometry":{"type":"LineString","coordinates":[${at(a.lat, a.lon)},${at(b.lat, b.lon)}]}}"""
         }

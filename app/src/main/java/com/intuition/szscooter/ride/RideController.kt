@@ -431,6 +431,20 @@ class RideController(context: Context) : Controller {
         updateRecording()
     }
 
+    /** Rides from before regen was counted get theirs from their full recording, once. */
+    private fun countOldRegen() {
+        if (settings.regenCounted) return
+        val old = store.rides().filter { it.regenWh == null && recordings.has(it.startMs) }.map { it.startMs }
+        exportWorker.execute {
+            for (startMs in old) {
+                val ride = try { store.ride(startMs)?.let { recordings.regen(it) } } catch (e: Exception) { Log.w(TAG, "No regen for an old ride", e); null }
+                // Deleted meanwhile, it must not come back.
+                if (ride != null) main.post { if (store.rides().any { it.startMs == startMs }) { store.add(ride); changed() } }
+            }
+            main.post { settings.regenCounted = true }
+        }
+    }
+
     override fun rides(): List<RideSummary> = store.rides()
     override fun ride(startMs: Long): RideSummary? = store.ride(startMs)
     override fun deleteRide(startMs: Long) {
@@ -623,6 +637,7 @@ class RideController(context: Context) : Controller {
             climbM = ride.climbM, descentM = ride.descentM,
             avgKmh = if (ride.movingSeconds > 0) ride.km / ride.movingSeconds * 3600 else 0f, maxKmh = ride.maxKmh,
             startPercent = percent?.plus(ride.percentUsed), endPercent = percent, trace = ride.trace,
+            regenWh = ride.regenWh,
         )
     }
 
@@ -648,6 +663,7 @@ class RideController(context: Context) : Controller {
         note("started, ${Recorder.phone(this.context)}")
         (this.context as? Application)?.registerActivityLifecycleCallbacks(Screens())
         resumeUnfinishedRide()
+        countOldRegen()
     }
 
     private companion object {

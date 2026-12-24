@@ -15,7 +15,9 @@ class OneRideScreen(host: Host, private val startMs: Long) : PageScreen(host) {
                 val profile = ProfileView(look, fmt, detailed = true)
                 profile.set(ride.trace)
                 body.add(profile, height = look.dp(230f * (0.8f + 0.2f * look.textScale)).toInt())
-                body.add(look.text(16f, look.medium, look.ink2).apply { setText(R.string.profile_hint) }, top = look.dp(12))
+                body.add(ScaleView(look, fmt), top = look.dp(16))
+                val gave = ride.trace.any { (it.regenWh ?: 0f) > 0 }
+                body.add(look.text(16f, look.medium, look.ink2).apply { setText(if (gave) R.string.profile_regen else R.string.profile_green) }, top = look.dp(8))
                 map = RoadMap(look, still = true).apply {
                     contentDescription = look.str(R.string.map_open)
                     isFocusable = true
@@ -31,6 +33,11 @@ class OneRideScreen(host: Host, private val startMs: Long) : PageScreen(host) {
             val stats = buildList {
                 add(Triple(R.string.stat_distance, fmt.one(ride.km), km))
                 add(Triple(R.string.consumption, ride.whPerKm?.let { fmt.one(it) } ?: Reading.DASH, whKm))
+                ride.regenWh?.let { back ->
+                    val out = ride.wh + back
+                    add(Triple(R.string.regained, fmt.one(back), look.str(R.string.unit_wh)))
+                    add(Triple(R.string.regained_share, if (out > 0) fmt.one(100 * back / out) else Reading.DASH, "%"))
+                }
                 add(Triple(R.string.moving, moving.first, moving.second))
                 add(Triple(R.string.stat_climbed, fmt.whole(ride.climbM), look.str(R.string.unit_m)))
                 add(Triple(R.string.avg_speed, fmt.whole(ride.avgKmh), kmh))

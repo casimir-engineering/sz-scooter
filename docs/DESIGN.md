@@ -42,14 +42,14 @@ A row "Updates" stands under the sign while there is a new version, and always a
 ## The map
 
 In the sign's own colours, day and night: flat blue land, darker water, light streets, white names. Nothing else is
-drawn on it but the ride (white to `warn`, like its profile), a ring where it began, the "P" and a green dot for the
+drawn on it but the ride (in the colors of the scale, like its profile), a ring where it began, the "P" and a green dot for the
 rider. The words about the map data stay on it: its licence asks for them.
 
 ## Riding
 
 Screen stays on. Speed huge (about 190 sp) in the middle of the sign, "km/h". Under it battery % and range side by
 side at about 56 sp with the battery bar. Then the ride strip: the altitude profile of the ride as a filled
-silhouette, coloured from white (cheap) to `warn` (expensive) by Wh/km, with the climbed metres; then a row: Wh/km
+silhouette, coloured by Wh/km on a scale that is the same for every ride (`CostScale`: green below 0, white at 0, yellow 40, orange 80, red 120 and more; its legend is always near), green bars under the road for what braking put back, with the climbed metres; then a row: Wh/km
 now, ride average, power kW, distance, time. A small 1/2 people switch, a "Float" button and "End ride" (asks once
 with the same button turning into "End ride?" for 3 s, no dialog). In landscape the sign goes left, the rest right.
 

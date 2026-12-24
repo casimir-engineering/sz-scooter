@@ -29,6 +29,11 @@ internal class RideSettings(context: Context) {
         get() = prefs.getBoolean("record_everything", false)
         set(value) = prefs.edit { putBoolean("record_everything", value) }
 
+    /** Rides kept before regen was counted have been gone through. */
+    var regenCounted: Boolean
+        get() = prefs.getBoolean("regenCounted", false)
+        set(value) = prefs.edit { putBoolean("regenCounted", value) }
+
     var parking: Place?
         get() = prefs.getString("parking", null)?.split(',')?.let { p ->
             Place(p.getOrNull(0)?.toDoubleOrNull() ?: return@let null, p.getOrNull(1)?.toDoubleOrNull() ?: return@let null,
