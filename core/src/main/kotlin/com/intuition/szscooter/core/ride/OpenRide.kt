@@ -1,13 +1,15 @@
 package com.intuition.szscooter.core.ride
 
+import com.intuition.szscooter.core.BmsSample
 import com.intuition.szscooter.core.RideProgress
 import com.intuition.szscooter.core.RideSummary
 import com.intuition.szscooter.core.TracePoint
+import com.intuition.szscooter.core.Volts
 import com.intuition.szscooter.core.ride.RideJson.num
 import com.intuition.szscooter.core.ride.RideJson.nums
 
 /** The ride under way: its totals and its trace. */
-internal class OpenRide(val startMs: Long) {
+internal class OpenRide(val startMs: Long, private val electric: Boolean) {
     var meters = 0.0
     /** Metres for which the energy is known; Wh/km is taken over these only. */
     var paidMeters = 0.0
@@ -52,6 +54,15 @@ internal class OpenRide(val startMs: Long) {
         maxWatts = maxOf(maxWatts ?: 0.0, watts)
         // Standing still, only a charger puts anything back.
         maxRegenWatts = maxOf(maxRegenWatts ?: 0.0, if (moving) -watts else 0.0)
+    }
+
+    private var startVolts: Volts? = null
+    private var endVolts: Volts? = null
+
+    fun volts(sample: BmsSample) {
+        val now = Volts.of(sample) ?: return
+        if (startVolts == null) startVolts = now
+        endVolts = now
     }
 
     fun mark() { mark = totals(); regenAtMark = regen }
@@ -99,7 +110,7 @@ internal class OpenRide(val startMs: Long) {
         // Braking to a stop is a stretch of its own, or pulling away would hide it.
         if (meters < nextPoint && !(kmh == 0f && since > 3)) return
         // The battery answers about once a second: wait for its word.
-        if (heardMs == 0.0 && trace.isNotEmpty() && since < 2.5 * spacing) return
+        if (electric && heardMs == 0.0 && trace.isNotEmpty() && since < 2.5 * spacing) return
         nextPoint = meters + spacing
         put(altitude, usual, kmh, lat, lon)
         if (trace.size >= MAX_POINTS) thin()
@@ -167,6 +178,7 @@ internal class OpenRide(val startMs: Long) {
         whPerKm = whPerKm, climbM = climb.toFloat(), descentM = descent.toFloat(), maxKmh = (maxMps * 3.6).toFloat(),
         percentUsed = startPercent?.let { s -> percent?.let { (s - it).coerceAtLeast(0f) } } ?: 0f, trace = points(),
         regenWh = knownRegen, maxWatts = maxWatts?.toFloat(), maxRegenWatts = maxRegenWatts?.toFloat(),
+        startVolts = startVolts, endVolts = endVolts,
     )
 
     fun summary(endMs: Long, people: Int, percent: Float?) = RideSummary(
@@ -177,6 +189,7 @@ internal class OpenRide(val startMs: Long) {
         avgKmh = if (movingMs > 0) (meters / movingMs * 3600).toFloat() else 0f, maxKmh = (maxMps * 3.6).toFloat(),
         startPercent = startPercent, endPercent = percent, trace = points(),
         regenWh = knownRegen, maxWatts = maxWatts?.toFloat(), maxRegenWatts = maxRegenWatts?.toFloat(),
+        startVolts = startVolts, endVolts = endVolts,
     )
 
     fun save(): String {
@@ -188,6 +201,7 @@ internal class OpenRide(val startMs: Long) {
             mark?.let { m -> append("],\"mark\":[").append(m.joinToString(",") { RideJson.number(it, 4) }) }
             append("],\"regen\":[").append(listOf(regen, regenAtMark, whThere, paidThere, regenThere, movingWh, heardMs).joinToString(",") { RideJson.number(it, 4) })
             append("],\"peaks\":[").append(RideJson.number(maxWatts, 0)).append(',').append(RideJson.number(maxRegenWatts, 0))
+            append("],\"volts\":[").append(listOf(startVolts?.pack, startVolts?.cell, endVolts?.pack, endVolts?.cell).joinToString(",") { RideJson.number(it?.toDouble(), 3) })
             append("],\"trace\":[").append(traceJson).append("]}")
         }
     }
@@ -195,12 +209,12 @@ internal class OpenRide(val startMs: Long) {
     companion object {
         const val MAX_POINTS = 2000
 
-        fun restore(saved: Any?): OpenRide? {
+        fun restore(saved: Any?, electric: Boolean): OpenRide? {
             val o = saved as? Map<*, *> ?: return null
             val start = o["start"].num() ?: return null
             val t = o["totals"].nums(12) ?: return null
             if (t.indices.any { it != 2 && it != 3 && t[it] < 0 } || t[10] < 1) return null
-            val ride = OpenRide(start.toLong())
+            val ride = OpenRide(start.toLong(), electric)
             ride.setTotals(t)
             ride.mark = o["mark"].nums(10)
             ride.spacing = t[10]; ride.nextPoint = t[11]
@@ -209,6 +223,9 @@ internal class OpenRide(val startMs: Long) {
                 if (r.size == 7) { ride.movingWh = r[5]; ride.heardMs = r[6] }
             } ?: run { ride.whThere = ride.wh; ride.paidThere = ride.paidMeters }
             o["peaks"].nums(2)?.let { ride.maxWatts = it[0]; ride.maxRegenWatts = it[1] }
+            (o["volts"] as? List<*>)?.map { it.num()?.toFloat() }?.takeIf { it.size == 4 }?.let { v ->
+                ride.startVolts = v[0]?.let { Volts(it, v[1]) }; ride.endVolts = v[2]?.let { Volts(it, v[3]) }
+            }
             ride.startPercent = o["percent"].num()?.toFloat()
             (o["trace"] as? List<*>)?.forEach { row ->
                 val p = row as? List<*> ?: return@forEach

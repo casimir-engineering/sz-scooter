@@ -2,17 +2,28 @@ package com.intuition.szscooter.ride
 
 import android.content.Context
 import androidx.core.content.edit
+import com.intuition.szscooter.LastVolts
 import com.intuition.szscooter.Place
+import com.intuition.szscooter.Vehicle
 
 /** The owner's choices. The password has a file of its own, which backups leave out (res/xml/backup_*.xml). */
 internal class RideSettings(context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val secret = context.getSharedPreferences("battery_password", Context.MODE_PRIVATE)
 
+    /** The one ridden last. */
+    var vehicle: Vehicle
+        get() = if (prefs.getString("vehicle", null) == "bicycle") Vehicle.BICYCLE else Vehicle.SCOOTER
+        set(value) = prefs.edit { putString("vehicle", value.name.lowercase()) }
+
+    /** The scooter came first: its keys carry no name. */
+    private fun own(key: String) = if (vehicle == Vehicle.SCOOTER) key else "${key}_bicycle"
+
     val address: String? get() = prefs.getString("address", null)
     val name: String? get() = prefs.getString("name", null)
 
     fun setBattery(address: String?, name: String?) = prefs.edit {
+        if (address != prefs.getString("address", null)) remove("last_volts")
         putString("address", address)
         putString("name", name)
     }
@@ -29,17 +40,24 @@ internal class RideSettings(context: Context) {
         get() = prefs.getBoolean("record_everything", false)
         set(value) = prefs.edit { putBoolean("record_everything", value) }
 
-    /** Rides from before the highest power was kept have been gone through. */
-    var peaksKept: Boolean
-        get() = prefs.getBoolean("peaksKept", false)
-        set(value) = prefs.edit { putBoolean("peaksKept", value) }
+    /** Rides from before the highest power and the voltages were kept have been gone through. */
+    var voltsKept: Boolean
+        get() = prefs.getBoolean("voltsKept", false)
+        set(value) = prefs.edit { putBoolean("voltsKept", value) }
+
+    var lastVolts: LastVolts?
+        get() = prefs.getString("last_volts", null)?.split(',')?.let { p ->
+            LastVolts(p[0].toLongOrNull() ?: return@let null, p.getOrNull(1)?.toFloatOrNull() ?: return@let null,
+                p.getOrNull(2)?.toFloatOrNull(), p.getOrNull(3)?.toFloatOrNull())
+        }
+        set(value) = prefs.edit { putString("last_volts", value?.run { "$timeMs,$pack,$cell,$lowest" }) }
 
     var parking: Place?
-        get() = prefs.getString("parking", null)?.split(',')?.let { p ->
+        get() = prefs.getString(own("parking"), null)?.split(',')?.let { p ->
             Place(p.getOrNull(0)?.toDoubleOrNull() ?: return@let null, p.getOrNull(1)?.toDoubleOrNull() ?: return@let null,
                 p.getOrNull(2)?.toLongOrNull() ?: return@let null)
         }
-        set(value) = prefs.edit { putString("parking", value?.run { "$lat,$lon,$timeMs" }) }
+        set(value) = prefs.edit { putString(own("parking"), value?.run { "$lat,$lon,$timeMs" }) }
 
     /** Kept per battery: another battery has another label. */
     fun nominalAh(address: String?): Float? = prefs.getFloat("nominal_ah_$address", 0f).takeIf { it > 0f }
@@ -56,6 +74,6 @@ internal class RideSettings(context: Context) {
     // About the ride under way, for when the app is stopped in the middle of it.
 
     var rideSeaLevel: Boolean?
-        get() = if (prefs.contains("ride_sea_level")) prefs.getBoolean("ride_sea_level", false) else null
-        set(value) = prefs.edit { if (value != null) putBoolean("ride_sea_level", value) else remove("ride_sea_level") }
+        get() = own("ride_sea_level").let { if (prefs.contains(it)) prefs.getBoolean(it, false) else null }
+        set(value) = prefs.edit { own("ride_sea_level").let { if (value != null) putBoolean(it, value) else remove(it) } }
 }

@@ -14,10 +14,11 @@ import android.view.View
 import android.widget.LinearLayout
 import com.intuition.szscooter.Controller
 import com.intuition.szscooter.R
+import com.intuition.szscooter.Vehicle
 
 /** The exports under way and just finished. Lives as long as the app, so no screen change interrupts or forgets one. */
 object Exports {
-    const val ALL = "all"
+    fun all(vehicle: Vehicle) = "all:${vehicle.name}"
     /** Only what helps to find out why a battery does not connect. */
     const val REPORT = "report"
     fun ride(startMs: Long) = "ride:$startMs"
@@ -28,7 +29,7 @@ object Exports {
     data class Done(val file: Uri) : State
     data object Failed : State
 
-    private class Job(val key: String, val file: Uri, val controller: Controller)
+    private class Job(val key: String, val file: Uri, val controller: Controller) { val vehicle = controller.live.vehicle }
     private val states = HashMap<String, State>()
     private val queue = ArrayDeque<Job>()
     private val watchers = ArrayList<() -> Unit>()
@@ -51,7 +52,7 @@ object Exports {
 
     private fun next() {
         val job = queue.firstOrNull() ?: return
-        job.controller.export(startMs(job.key), job.file,
+        job.controller.export(job.vehicle, startMs(job.key), job.file,
             { if (queue.firstOrNull() === job) set(job.key, Running(it.coerceIn(0f, 1f))) },
             { ok ->
                 if (queue.firstOrNull() === job) {

@@ -46,6 +46,12 @@ interface BmsScanner {
     fun stop()
 }
 
+/** What is being ridden. Each has rides, a parking spot and recordings of its own; only the scooter has a battery. */
+enum class Vehicle { SCOOTER, BICYCLE }
+
+/** The battery's voltages at its last reading: the whole pack, the average of its cells, and its lowest cell. */
+data class LastVolts(val timeMs: Long, val pack: Float, val cell: Float?, val lowest: Float?)
+
 enum class GpsState { NO_PERMISSION, OFF, SEARCHING, OK }
 
 /** Everything the screens show. */
@@ -56,6 +62,9 @@ data class LiveState(
     val batteryName: String?,
     /** Set while everything is being written down. */
     val recording: Recording? = null,
+    val vehicle: Vehicle = Vehicle.SCOOTER,
+    /** Also known while the battery is out of reach. */
+    val volts: LastVolts? = null,
 )
 
 /** Somewhere on the map (WGS 84, as the satellites give it), and when. */
@@ -69,6 +78,9 @@ interface Controller {
     fun observe(observer: (LiveState) -> Unit)
     fun unobserve(observer: (LiveState) -> Unit)
 
+    /** Rides, parking and exports are from then on those of this vehicle. Does nothing during a ride. */
+    fun choose(vehicle: Vehicle)
+
     fun startRide(people: Int)
     fun setPeople(people: Int)
     /** null when the ride was too short to keep. */
@@ -79,7 +91,7 @@ interface Controller {
     fun ride(startMs: Long): RideSummary?
     fun deleteRide(startMs: Long)
 
-    /** Where the scooter was left, as far as the app knows. */
+    /** Where the vehicle was left, as far as the app knows. */
     val parking: Place?
     /** Where the phone is, while that is known. */
     val here: Place?
@@ -103,7 +115,7 @@ interface Controller {
      * to find out why a battery does not connect, without any ride or place. Works in the background and
      * goes on without the screen; both callbacks come on the main thread, [onProgress] with 0..1.
      */
-    fun export(startMs: Long?, to: android.net.Uri, onProgress: (Float) -> Unit, onDone: (Boolean) -> Unit)
+    fun export(vehicle: Vehicle, startMs: Long?, to: android.net.Uri, onProgress: (Float) -> Unit, onDone: (Boolean) -> Unit)
     /** A name to propose for that file, such as "SZ Scooter 2026-12-24.zip". */
     fun exportName(startMs: Long?): String
     /** Call after a permission was granted or the app came to the front. */

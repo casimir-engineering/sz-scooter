@@ -15,11 +15,17 @@ import com.intuition.szscooter.LinkState
 import com.intuition.szscooter.LiveState
 import com.intuition.szscooter.Place
 import com.intuition.szscooter.R
+import com.intuition.szscooter.Vehicle
 import com.intuition.szscooter.core.RideSummary
 import com.intuition.szscooter.update.Updates
 
-/** The main screen when no ride is running. */
+/** The main screen when no ride is running, for the vehicle chosen when it is made. */
 class ParkedScreen(host: Host) : Screen(host) {
+    val vehicle = host.controller.live.vehicle
+    private val bicycle = vehicle == Vehicle.BICYCLE
+    private val vehicles = IconSwitch(look, Vehicle.entries.map { it.icon }, Vehicle.entries.map { it.title }) { host.choose(Vehicle.entries[it]) }
+        .apply { set(vehicle.ordinal) }
+
     // ---------- The sign: numbers, or words when there are none ----------
     private val readout = ParkedReadout(look)
     private val quiet = look.text(17f, look.medium, look.ink2)
@@ -60,22 +66,40 @@ class ParkedScreen(host: Host) : Screen(host) {
         add(wordsTitle, top = look.dp(28)); add(wordsBody, top = look.dp(12)); add(wordsButton, top = look.dp(24))
         add(reportUnderWords, top = look.dp(20))
     }
+    // A bicycle has no battery to show: its sign says how far it has come.
+    private val total = look.text(80f, look.bold)
+    private val totalRow = LinearLayout(look.context).apply {
+        add(total, width = -2); add(look.text(28f, look.medium, look.ink2).apply { setText(R.string.unit_km) }, width = -2, start = look.dp(8))
+    }
+    private val totalLine = look.text(18f, look.medium, look.ink2)
+    private val firstRide = look.column().apply {
+        add(look.text(32f, look.bold).apply { setText(R.string.cycle_title) })
+        add(look.text(18f, look.medium, look.ink2).apply { setText(R.string.cycle_body) }, top = look.dp(12))
+    }
+    private val cycled = look.column().apply {
+        gravity = Gravity.CENTER_VERTICAL
+        add(ImageView(look.context).apply {
+            setImageResource(R.drawable.ic_bicycle); setColorFilter(look.ink)
+            scaleType = ImageView.ScaleType.FIT_START
+        }, height = look.dp(76))
+        add(firstRide, top = look.dp(22)); add(totalRow, top = look.dp(18)); add(totalLine, top = look.dp(6))
+    }
     private val sign = SignFrame(look).apply {
         setPadding(look.dp(22), look.dp(22), look.dp(22), look.dp(20))
-        addView(numbers, -1, -1); addView(words, -1, -1)
+        if (bicycle) addView(cycled, -1, -1) else { addView(numbers, -1, -1); addView(words, -1, -1) }
     }
 
     // ---------- Below the sign ----------
     private val one = PeopleButton(look, 1).apply { setOnClickListener { host.controller.setPeople(1); show(host.controller.live) } }
     private val two = PeopleButton(look, 2).apply { setOnClickListener { host.controller.setPeople(2); show(host.controller.live) } }
     private val start = look.button(R.string.start_ride) { host.beginRide() }.apply { textSize = 22f; minHeight = look.dp(68) }
-    private val record = RecordRow(look, R.string.record_everything, R.string.record_everything_hint) { host.controller.recordEverything = it; show(host.controller.live) }
+    private val record = RecordRow(look, R.string.record_everything, if (bicycle) R.string.record_bicycle_hint else R.string.record_everything_hint) { host.controller.recordEverything = it; show(host.controller.live) }
     private val rideBlock = look.column().apply {
-        add(heading(R.string.who), top = look.dp(26))
-        add(look.row().apply {
+        if (!bicycle) add(heading(R.string.who), top = look.dp(26))
+        if (!bicycle) add(look.row().apply {
             add(one, width = 0, weight = 1f, height = -1); add(two, width = 0, weight = 1f, height = -1, start = look.dp(12))
         }, top = look.dp(12))
-        add(start, top = look.dp(14))
+        add(start, top = look.dp(if (bicycle) 18 else 14))
         add(record, top = look.dp(8))
     }
 
@@ -103,6 +127,7 @@ class ParkedScreen(host: Host) : Screen(host) {
     private val learning = look.text(16f, look.medium, look.ink2).apply { setText(R.string.learning) }
     private val fullRange = FactRow(look, look.str(R.string.full_charge), null)
     private val weakest = FactRow(look, look.str(R.string.weakest_cell), null)
+    private val voltage = FactRow(look, look.str(R.string.voltage), null)
     private val temperature = FactRow(look, look.str(R.string.temperature), null)
     private val batteryBlock = look.column().apply {
         background = look.pressable(null, look.ink, 14f)
@@ -119,14 +144,18 @@ class ParkedScreen(host: Host) : Screen(host) {
             add(label, width = 0, weight = 1f, start = look.dp(12))
         }, top = look.dp(8))
         add(learning, top = look.dp(6))
-        add(fullRange, top = look.dp(14)); add(weakest); add(temperature)
+        add(fullRange, top = look.dp(14)); add(voltage); add(weakest); add(temperature)
     }
     private val ridesHeading = heading(R.string.rides)
 
     private fun heading(id: Int) = look.text(20f, look.semibold).apply { setText(id); isAccessibilityHeading = true }
 
     private val header = look.column().apply {
-        add(sign, top = look.dp(8), height = look.dp(380))
+        add(look.row().apply {
+            add(look.text(26f, look.bold).apply { setText(vehicle.title); isAccessibilityHeading = true }, width = 0, weight = 1f)
+            add(vehicles, width = look.dp(152), height = look.dp(56))
+        }, top = look.dp(8))
+        add(sign, top = look.dp(12), height = look.dp(380))
         add(update, top = look.dp(14))
         add(rideBlock)
         add(parkingBlock, top = look.dp(26))
@@ -138,7 +167,7 @@ class ParkedScreen(host: Host) : Screen(host) {
     private val space = look.text(16f, look.medium, look.ink2)
     private val exportAll = look.column().apply {
         add(look.rule(), height = look.dp(1))
-        add(ExportButton(host, Exports.ALL, R.string.export_all), top = look.dp(20))
+        add(ExportButton(host, Exports.all(vehicle), R.string.export_all), top = look.dp(20))
         add(space, top = look.dp(10))
     }
 
@@ -149,7 +178,7 @@ class ParkedScreen(host: Host) : Screen(host) {
         override fun getItemId(i: Int) = rides[i].startMs
         override fun hasStableIds() = true
         override fun getView(i: Int, old: View?, parent: ViewGroup): View =
-            ((old as? RideRow) ?: RideRow(look, fmt)).apply { set(rides[i]) }
+            ((old as? RideRow) ?: RideRow(look, fmt, bicycle)).apply { set(rides[i]) }
     }
 
     private val list = ListView(look.context).apply {
@@ -176,6 +205,7 @@ class ParkedScreen(host: Host) : Screen(host) {
                                  else (tall * (0.7f + 0.3f * look.textScale)).toInt()
             words.minimumHeight = sign.minimumHeight - sign.paddingTop - sign.paddingBottom
             sign.layoutParams.height = if (words.visibility == View.VISIBLE) -2 else sign.minimumHeight
+            if (bicycle) { sign.minimumHeight = look.dp(250); cycled.minimumHeight = sign.minimumHeight - sign.paddingTop - sign.paddingBottom; sign.layoutParams.height = -2 }
             super.onMeasure(w, h)
         }
     }.apply { addView(list, -1, -1) }
@@ -192,6 +222,12 @@ class ParkedScreen(host: Host) : Screen(host) {
 
     fun loadRides() {
         rides = host.controller.rides().filter { it.startMs !in host.hiddenRides }
+        if (bicycle) {
+            firstRide.show(rides.isEmpty()); totalRow.show(rides.isNotEmpty()); totalLine.show(rides.isNotEmpty())
+            total.put(rides.sumOf { it.km.toDouble() }.toFloat().let { if (it < 99.95f) fmt.one(it) else fmt.whole(it) })
+            totalLine.put(look.context.resources.getQuantityString(R.plurals.ride_count, rides.size, rides.size) + "  ·  " +
+                look.str(R.string.cycled_climbed, fmt.whole(rides.sumOf { it.climbM.toDouble() }.toFloat())))
+        }
         ridesHeading.show(rides.isNotEmpty()); exportAll.show(rides.isNotEmpty())
         val bytes = host.controller.recordingsBytes()
         space.show(bytes > 0)
@@ -204,7 +240,7 @@ class ParkedScreen(host: Host) : Screen(host) {
         parking = host.controller.parking
         parkingBlock.show(parking != null)
         val at = parking ?: return
-        val map = map ?: RoadMap(look, still = true).also {
+        val map = map ?: RoadMap(look, ColorScale.of(vehicle), still = true).also {
             map = it
             it.contentDescription = look.str(R.string.map_open)
             it.isFocusable = true
@@ -254,10 +290,12 @@ class ParkedScreen(host: Host) : Screen(host) {
         reportUnderNumbers.show(offer); reportUnderWords.show(offer)
     }
 
-    override fun floatFrom(out: Rect) = if (numbers.visibility == View.VISIBLE) floatSource(readout, readout.focusY, out) else null
+    override fun floatFrom(out: Rect) = if (!bicycle && numbers.visibility == View.VISIBLE) floatSource(readout, readout.focusY, out) else null
 
     override fun show(s: LiveState) {
         showParking()
+        record.set(host.controller.recordEverything)
+        if (bicycle) { batteryBlock.show(false); return }
         val battery = s.engine.battery
         val sample = s.engine.sample
         val looking = s.link == LinkState.SEARCHING || s.link == LinkState.CONNECTING
@@ -277,7 +315,6 @@ class ParkedScreen(host: Host) : Screen(host) {
         }
 
         watchWait(looking || s.link == LinkState.NEEDS_PASSWORD || s.link == LinkState.CONNECTED && battery == null)
-        record.set(host.controller.recordEverything)
         figure.show(s.link == LinkState.NONE_CHOSEN)
         rideBlock.show(s.link != LinkState.NONE_CHOSEN)
         val by = s.engine.rangeByPeople
@@ -293,6 +330,8 @@ class ParkedScreen(host: Host) : Screen(host) {
         fullRange.show(s.engine.fullRangeKm != null)
         s.engine.fullRangeKm?.let { fullRange.value.put(look.str(R.string.km_value, fmt.range(it))) }
         weakest.value.put(look.str(R.string.weakest_value, battery.weakestCell + 1, fmt.fixed(kotlin.math.abs(battery.weakestCellLagV), 3)))
+        voltage.show(s.volts != null)
+        s.volts?.let { voltage.value.put(look.str(R.string.volts_value, fmt.fixed(it.pack, 1))) }
         val hottest = sample?.temperaturesC?.maxOrNull()
         temperature.show(hottest != null)
         hottest?.let { temperature.value.put(look.str(R.string.celsius, fmt.whole(it))) }
@@ -337,7 +376,7 @@ class ParkedScreen(host: Host) : Screen(host) {
 }
 
 /** One finished ride in the list. */
-class RideRow(private val look: Look, private val fmt: Fmt) : LinearLayout(look.context) {
+class RideRow(private val look: Look, private val fmt: Fmt, private val bicycle: Boolean) : LinearLayout(look.context) {
     private val whenText = look.text(18f, look.semibold)
     private val details = look.text(16f, look.medium, look.ink2)
     private val km = look.text(26f, look.bold)
@@ -359,7 +398,7 @@ class RideRow(private val look: Look, private val fmt: Fmt) : LinearLayout(look.
     fun set(r: RideSummary) {
         whenText.put(fmt.moment(r.startMs))
         details.put(listOfNotNull(
-            look.str(if (r.people == 2) R.string.two_people else R.string.one_person),
+            if (bicycle) fmt.duration(r.movingSeconds).run { "$first $second" } else look.str(if (r.people == 2) R.string.two_people else R.string.one_person),
             r.whPerKm?.let { look.str(R.string.wh_km_value, fmt.one(it)) },
             look.str(R.string.climb_value, fmt.whole(r.climbM)),
         ).joinToString("  ·  "))

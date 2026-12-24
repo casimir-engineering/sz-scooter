@@ -21,6 +21,14 @@ for its widest value. Units sit beside numbers, smaller, ink2, on the baseline. 
 no cards inside cards, no uppercase tracking, no shadows, no gradients. Corners: the sign's line 22 dp, panels 14 dp,
 buttons 14 dp. Touch targets at least 56 dp while riding (gloves).
 
+## Scooter or bicycle
+
+At every launch two signs fill the screen, one drawing and one word each (`VehicleScreen`). Not during a ride. The main
+screen begins with the vehicle's name and a switch of the two drawings, like the one for people. A bicycle has everything
+but electricity: no battery, people, power, Wh or range. Its sign shows all kilometres ridden, its riding sign only the speed,
+its floating window distance and time. Its roads are colored by slope (`ColorScale.SLOPE`, percent: light blue −10, green −3, white 0,
+yellow 3, orange 10, red 15 and more). The data of the two is kept in separate files and never mixed.
+
 ## Main screen, not riding
 
 Top to bottom, one scrollable column, 20 dp sides:
@@ -47,9 +55,9 @@ rider. The words about the map data stay on it: its licence asks for them.
 
 ## Riding
 
-Screen stays on. Speed huge (about 190 sp) in the middle of the sign, "km/h". Under it battery % and range side by
+The battery's and its lowest cell's voltage stand small at the right of "km/h". Screen stays on. Speed huge (about 190 sp) in the middle of the sign, "km/h". Under it battery % and range side by
 side at about 56 sp with the battery bar. Then the ride strip: the altitude profile of the ride as a filled
-silhouette, coloured by the battery's power on a scale that is the same for every ride (`PowerScale`, in kW: light blue −1.6, green −0.4, white 0, yellow 1, orange 2, red 4 and more; its legend is always near), bars under the road for how strongly braking charged, with the climbed metres; then a row: Wh/km
+silhouette, coloured by the battery's power on a scale that is the same for every ride (`ColorScale.POWER`, in kW: light blue −1.6, green −0.4, white 0, yellow 1, orange 2, red 4 and more; its legend is always near), bars under the road for how strongly braking charged, with the climbed metres; then a row: Wh/km
 now, ride average, power kW, distance, time. A small 1/2 people switch, a "Float" button and "End ride" (asks once
 with the same button turning into "End ride?" for 3 s, no dialog). In landscape the sign goes left, the rest right.
 

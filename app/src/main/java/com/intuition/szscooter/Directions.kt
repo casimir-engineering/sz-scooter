@@ -24,8 +24,8 @@ class Directions(private val context: Context) {
     private val prefs = context.getSharedPreferences("ui", Context.MODE_PRIVATE)
 
     /** The one used last comes first, then the map apps, then the others. */
-    fun apps(to: Place, onFoot: Boolean): List<MapApp> {
-        val label = context.getString(R.string.map_pin)
+    fun apps(to: Place, onFoot: Boolean, vehicle: Vehicle): List<MapApp> {
+        val label = context.getString(if (vehicle == Vehicle.BICYCLE) R.string.my_bicycle else R.string.map_pin)
         val name = Uri.encode(label)
         val shifted = China.shift(to.lat, to.lon)
         fun n(v: Double) = String.format(Locale.ROOT, "%.6f", v)

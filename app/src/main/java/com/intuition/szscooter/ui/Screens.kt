@@ -22,6 +22,8 @@ interface Host {
     val fmt: Fmt
     /** Typed but not yet saved text, kept through rotation, night mode and process death. */
     val drafts: Bundle
+    /** Scooter or bicycle, everywhere in the app. */
+    fun choose(vehicle: com.intuition.szscooter.Vehicle)
     fun open(route: String)
     fun back()
     /** Back to the first screen. */

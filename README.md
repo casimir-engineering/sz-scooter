@@ -2,7 +2,7 @@
 
 Shows how far your electric scooter can really go. SZ Scooter reads your ANT battery over Bluetooth, follows your
 speed and the hills by GPS, and works out the real charge, the real capacity and the kilometres left, with one or two
-people aboard. It keeps showing them in a small window over your map or music.
+people aboard. It keeps showing them in a small window over your map or music. It rides along on a bicycle too.
 
 <a href="https://github.com/casimir-engineering/sz-scooter/releases/latest/download/SZScooter.apk"><img src="https://img.shields.io/badge/Download%20for-Android-2ea44f?style=for-the-badge&logo=android&logoColor=white" alt="Download for Android" height="46"></a>
 
@@ -24,10 +24,24 @@ Android 12 or later, for batteries that work with the ANT app
 3. Close the ANT app, stand next to the scooter with it switched on, and open SZ Scooter. The battery only talks to
    one app at a time.
 
+## Scooter or bicycle
+
+The app asks what you are riding when it opens. The two small drawings at the top of the main page switch later. Each has
+its own rides, parking spot, recordings and exports.
+
+<p>
+<img src="docs/screenshots/choose.png" width="24%" alt="Choosing scooter or bicycle">
+<img src="docs/screenshots/bicycle.png" width="24%" alt="On a bicycle: speed, slope and climbing">
+</p>
+
+On a bicycle there is no battery to connect: tap **Start ride** and go. You see your speed, distance, altitude, the climbed
+metres and how steep the road is. The colors of the road show its slope: yellow to red uphill, green to light blue downhill.
+
 ## Riding
 
 Choose **1 person** or **2 people** and tap **Start ride**, or just ride off: it starts by itself. The big number is
-your speed by GPS. Leave the app and the small window takes over; tap **Float** to get it at any time.
+your speed by GPS. Leave the app and the small window takes over; tap **Float** to get it at any time. The voltage of the whole
+battery and of its lowest cell stand small beside the speed, and each ride keeps the voltage it began and ended with.
 
 The ride goes on with the screen off. If the battery drops out or the phone stops the app, the ride picks up where it
 was.

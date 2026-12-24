@@ -14,10 +14,12 @@ import com.intuition.szscooter.GpsState
 import com.intuition.szscooter.LinkState
 import com.intuition.szscooter.LiveState
 import com.intuition.szscooter.R
+import com.intuition.szscooter.Vehicle
 import kotlin.math.min
 
 /** What the three signs (parked, riding, floating) read from the live state, already as text. */
 class Reading(look: Look, fmt: Fmt, s: LiveState) {
+    val electric = s.vehicle == Vehicle.SCOOTER
     val riding = s.engine.ride != null
     val connected = s.link == LinkState.CONNECTED
     val cutOff = connected && Words.hasCutOff(s.engine.sample)
@@ -29,9 +31,16 @@ class Reading(look: Look, fmt: Fmt, s: LiveState) {
     val rangeAfter = look.str(R.string.range_after)
     val km = look.str(R.string.unit_km)
     val speedText = s.engine.speedKmh?.takeIf { s.gps == GpsState.OK }?.let { fmt.whole(it) } ?: DASH
+    /** Small beside the speed: the whole battery, and the cell that ends the ride first. */
+    private val volts = s.volts?.takeIf { connected }
+    val packText = volts?.let { look.str(R.string.volts_value, fmt.fixed(it.pack, 1)) }.orEmpty()
+    val lowestText = volts?.lowest?.let { look.str(R.string.ride_lowest, fmt.fixed(it, 2)) }.orEmpty()
+    // What the floating window shows of a bicycle ride instead of a battery.
+    val distanceText = if (electric) "" else fmt.one(s.engine.ride?.km ?: 0f)
+    val duration = if (electric) "" to "" else fmt.duration(s.engine.ride?.totalSeconds ?: 0)
 
     /** Everything that is drawn; equal keys mean there is nothing to repaint. */
-    val key = "$riding|$connected|$cutOff|$percentText|${percent?.times(2)?.toInt()}|${error.toInt()}|$rangeText|$rangeBefore|$speedText"
+    val key = "$riding|$connected|$cutOff|$percentText|${percent?.times(2)?.toInt()}|${error.toInt()}|$rangeText|$rangeBefore|$speedText|$packText|$lowestText|$distanceText|$duration"
 
     companion object { const val DASH = "–" }
 }
@@ -115,7 +124,7 @@ open class SignFrame(private val look: Look) : FrameLayout(look.context) {
 
 /** The riding sign: speed above everything, then battery and range. One slot on top for what is wrong. */
 @SuppressLint("ViewConstructor")
-class RideSign(private val look: Look) : View(look.context) {
+class RideSign(private val look: Look, private val electric: Boolean) : View(look.context) {
     enum class Tone { NONE, QUIET, WARN, STOP }
 
     private var reading: Reading? = null
@@ -128,6 +137,8 @@ class RideSign(private val look: Look) : View(look.context) {
     private val unit = look.paint(look.medium, 1f, look.ink2)
     private val number = look.paint(look.bold, 1f, look.ink)
     private val numberUnit = look.paint(look.medium, 1f, look.ink2)
+    private val packPaint = look.paint(look.semibold, 1f, look.ink)
+    private val lowestPaint = look.paint(look.medium, 1f, look.ink2)
     private val noticePaint = look.paint(look.semibold, look.dp(17f * look.textScale), look.ink2)
     private val detailPaint = look.paint(look.medium, look.dp(15f * look.textScale), look.onAlert)
     private val band = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -138,7 +149,8 @@ class RideSign(private val look: Look) : View(look.context) {
         val old = this.reading
         this.reading = reading
         if (old?.key == reading.key) return
-        val say = "${reading.speedText} ${look.str(R.string.unit_kmh)}, ${reading.percentText} %, ${reading.rangeText} ${reading.km}"
+        val say = "${reading.speedText} ${look.str(R.string.unit_kmh)}" +
+            if (electric) ", ${reading.percentText} %, ${reading.rangeText} ${reading.km}, ${reading.packText}, ${reading.lowestText}" else ""
         contentDescription = if (notice.isEmpty()) say else "$notice $detail. $say"
         invalidate()
     }
@@ -183,8 +195,8 @@ class RideSign(private val look: Look) : View(look.context) {
     /** What is left for the speed and its unit between the notice and the battery row. */
     private inner class Room {
         private val h = height.toFloat()
-        val rowSize = min(look.dp(58f), h * 0.19f)
-        val rowBase = h - look.dp(20f) - min(look.dp(26f), h * 0.075f) - look.dp(16f).coerceAtMost(h * 0.045f)
+        val rowSize = if (electric) min(look.dp(58f), h * 0.19f) else 0f
+        val rowBase = if (!electric) h - look.dp(20f) else h - look.dp(20f) - min(look.dp(26f), h * 0.075f) - look.dp(16f).coerceAtMost(h * 0.045f)
         // Upright the slot stays free, so a notice moves nothing. Sideways height is scarce: the speed takes it until needed.
         val top = if (width > height && tone == Tone.NONE) look.dp(24f) else margin + slot + look.dp(8f)
         val unitSize = min(look.dp(26f), h * 0.075f)
@@ -223,11 +235,41 @@ class RideSign(private val look: Look) : View(look.context) {
             }
         }
 
-        // From the bottom up: bar, battery and range, then the speed takes all that is left.
+        if (electric) drawBattery(canvas, s, w, h, pad)
+        val room = Room()
+
+        // The speed takes all that is left.
+        speed.textSize = room.size
+        val widest = speed.measureText("88")
+        if (widest > w - pad * 2) speed.textSize *= (w - pad * 2) / widest
+        val actual = speed.measureText(s.speedText)
+        if (actual > w - pad * 2) speed.textSize *= (w - pad * 2) / actual
+        val capH = speed.textSize * CAP
+        val top = room.top + (room.tall - capH) / 2
+        focusY = top + capH / 2
+        speed.alpha = if (s.speedText == Reading.DASH) DIM else 255
+        canvas.drawText(s.speedText, (w - speed.measureText(s.speedText)) / 2, top + capH, speed)
+        unit.textSize = room.unitSize
+        val kmh = look.str(R.string.unit_kmh)
+        canvas.drawText(kmh, (w - unit.measureText(kmh)) / 2, top + capH + room.unitGap + room.unitSize * CAP, unit)
+        if (s.packText.isNotEmpty()) drawVolts(canvas, s, w - pad, top + capH + room.unitGap + room.unitSize * CAP / 2, w / 2 - pad - unit.measureText(kmh) / 2 - look.dp(14f))
+    }
+
+    /** Two small lines beside "km/h", ending at [right] around [middle]. */
+    private fun drawVolts(canvas: Canvas, s: Reading, right: Float, middle: Float, wide: Float) {
+        val size = look.dp(15f * min(look.textScale, 1.15f))
+        val w1 = packPaint.fit(s.packText, wide, size * 1.15f)
+        val w2 = lowestPaint.fit(s.lowestText, wide, size)
+        if (s.lowestText.isEmpty()) return canvas.drawText(s.packText, right - w1, middle + packPaint.textSize * CAP / 2, packPaint)
+        canvas.drawText(s.packText, right - w1, middle - look.dp(4f), packPaint)
+        canvas.drawText(s.lowestText, right - w2, middle + look.dp(4f) + lowestPaint.textSize * CAP, lowestPaint)
+    }
+
+    private fun drawBattery(canvas: Canvas, s: Reading, w: Float, h: Float, pad: Float) {
+        val room = Room()
         val barH = min(look.dp(26f), h * 0.075f)
         r.set(pad, h - pad - barH, w - pad, h - pad)
         bar.draw(canvas, r, s.percent, s.error, !s.connected, look.dp(2f))
-        val room = Room()
         val rowSize = room.rowSize; val rowBase = room.rowBase
         val dim = if (s.connected) 255 else DIM
         numberUnit.textSize = rowSize * 0.46f; number.textSize = rowSize
@@ -242,20 +284,6 @@ class RideSign(private val look: Look) : View(look.context) {
         val kmX = w - pad - numberUnit.measureText(s.km)
         canvas.drawText(s.km, kmX, rowBase, numberUnit)
         canvas.drawText(s.rangeText, kmX - gap - number.measureText(s.rangeText), rowBase, number)
-
-        speed.textSize = room.size
-        val widest = speed.measureText("88")
-        if (widest > w - pad * 2) speed.textSize *= (w - pad * 2) / widest
-        val actual = speed.measureText(s.speedText)
-        if (actual > w - pad * 2) speed.textSize *= (w - pad * 2) / actual
-        val capH = speed.textSize * CAP
-        val top = room.top + (room.tall - capH) / 2
-        focusY = top + capH / 2
-        speed.alpha = if (s.speedText == Reading.DASH) DIM else 255
-        canvas.drawText(s.speedText, (w - speed.measureText(s.speedText)) / 2, top + capH, speed)
-        unit.textSize = room.unitSize
-        val kmh = look.str(R.string.unit_kmh)
-        canvas.drawText(kmh, (w - unit.measureText(kmh)) / 2, top + capH + room.unitGap + room.unitSize * CAP, unit)
     }
 }
 
@@ -291,7 +319,7 @@ class FloatView(private val look: Look) : View(look.context) {
         val pad = h * 0.13f
         val barH = h * 0.125f
         r.set(pad, h - pad - barH, w - pad, h - pad)
-        val dim = if (s.connected) 255 else DIM
+        val dim = if (s.connected || !s.electric) 255 else DIM
         if (s.cutOff) {
             r.top -= barH * 0.75f
             band.color = look.stop
@@ -299,7 +327,8 @@ class FloatView(private val look: Look) : View(look.context) {
             val t = look.str(R.string.cut_off_short)
             val tw = alert.fit(t, r.width() - h * 0.08f, h * 0.15f)
             canvas.drawText(t, r.centerX() - tw / 2, r.centerY() + alert.textSize * CAP / 2, alert)
-        } else bar.draw(canvas, r, s.percent, s.error, !s.connected, (h * 0.012f).coerceAtLeast(look.dp(1f)))
+        } else if (!s.electric) r.top = r.bottom + h * 0.02f
+        else bar.draw(canvas, r, s.percent, s.error, !s.connected, (h * 0.012f).coerceAtLeast(look.dp(1f)))
 
         val top = pad; val bottom = r.top - h * 0.09f
         val room = bottom - top
@@ -335,7 +364,11 @@ class FloatView(private val look: Look) : View(look.context) {
             canvas.drawText(u, ux, y, unit)
             canvas.drawText(value, ux - gap - side.measureText(value), y, side)
         }
-        if (s.riding) {
+        if (s.riding && !s.electric) {
+            val size = min(room * 0.42f / CAP, h * 0.30f)
+            right(s.distanceText, s.km, look.ink, size, top + size * CAP + (room - capH) / 2)
+            right(s.duration.first, s.duration.second, look.ink, size, base)
+        } else if (s.riding) {
             val size = min(room * 0.42f / CAP, h * 0.30f)
             right(s.percentText, "%", percentColor, size, top + size * CAP + (room - capH) / 2)
             right(s.rangeText, s.km, look.ink, size, base)

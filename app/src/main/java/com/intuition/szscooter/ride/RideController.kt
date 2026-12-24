@@ -15,10 +15,12 @@ import com.intuition.szscooter.BmsLink
 import com.intuition.szscooter.Controller
 import com.intuition.szscooter.FoundBattery
 import com.intuition.szscooter.GpsState
+import com.intuition.szscooter.LastVolts
 import com.intuition.szscooter.LinkState
 import com.intuition.szscooter.LiveState
 import com.intuition.szscooter.Place
 import com.intuition.szscooter.Recording
+import com.intuition.szscooter.Vehicle
 import com.intuition.szscooter.bms.BmsFactory
 import com.intuition.szscooter.core.BmsSample
 import com.intuition.szscooter.core.BmsSettings
@@ -47,7 +49,19 @@ class RideController(context: Context) : Controller {
     private val context = context.applicationContext ?: context
     private val main = Handler(Looper.getMainLooper())
     private val settings = RideSettings(this.context)
-    private val store = RideStore(this.context)
+
+    /** What is kept about one vehicle. Nothing of one ever goes into the other's. */
+    private inner class Book(vehicle: Vehicle) {
+        val store = RideStore(context, vehicle)
+        val recordings = Recordings(context, vehicle)
+    }
+    private val books = Vehicle.entries.associateWith { Book(it) }
+    private var vehicle = settings.vehicle
+    private val store get() = books.getValue(vehicle).store
+    private val recordings get() = books.getValue(vehicle).recordings
+    /** The battery to listen to: a bicycle has none. */
+    private val battery get() = settings.address.takeIf { vehicle == Vehicle.SCOOTER }
+
     private val link: BmsLink = BmsFactory.link(this.context)
     private val position = PositionSource(this.context, ::onFix, ::onPressure, { recorder?.location(it) }, ::changed)
     private val wakeLock = this.context.getSystemService(PowerManager::class.java)
@@ -57,7 +71,6 @@ class RideController(context: Context) : Controller {
         .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "szscooter:export").apply { setReferenceCounted(false) }
 
     private val log = ConnectionLog(this.context)
-    private val recordings = Recordings(this.context)
     /** The recording being written. */
     private var recorder: Recorder? = null
     /** That one, and those still closing their files. */
@@ -70,7 +83,7 @@ class RideController(context: Context) : Controller {
     private var exports = 0
     internal val exporting get() = exports > 0
 
-    private var engine: RideEngine = loadEngine(settings.address)
+    private var engine: RideEngine = loadEngine(battery)
     private var connected = false
 
     private var visible = false
@@ -85,6 +98,7 @@ class RideController(context: Context) : Controller {
     private var fastSinceMs = 0L
     private var lastFixMs = 0L
     private var lastSample: BmsSample? = null
+    private var lastVolts = settings.lastVolts
     /** The last place the scooter itself was seen moving in this ride. The phone may go on without it. */
     private var stopping: Place? = null
     private var lastPlace: Place? = null
@@ -108,12 +122,14 @@ class RideController(context: Context) : Controller {
             // The engine drops the reading with the battery; the screens keep the last one, dimmed.
             val now = engine.state.let { if (it.sample == null && lastSample != null) it.copy(sample = lastSample) else it }
             return LiveState(
-                link = if (settings.address == null) LinkState.NONE_CHOSEN else link.state,
+                link = if (battery == null) LinkState.NONE_CHOSEN else link.state,
                 gps = gps,
                 // The engine has no clock: when fixes stop coming, the last speed must not stay on the screen.
                 engine = if (gps == GpsState.OK || now.speedKmh == null) now else now.copy(speedKmh = null),
-                batteryName = settings.name,
+                batteryName = settings.name.takeIf { battery != null },
                 recording = recorder?.let { Recording(it.startMs, it.bytes) },
+                vehicle = vehicle,
+                volts = lastVolts.takeIf { battery != null },
             )
         }
 
@@ -224,7 +240,7 @@ class RideController(context: Context) : Controller {
         sourcesOn = true
         if (!riding) Clock.follow()
         position.start()
-        settings.address?.let { link.start(it, settings.password) }
+        battery?.let { link.start(it, settings.password) }
         main.post(tick)
         updateRecording()
     }
@@ -245,7 +261,7 @@ class RideController(context: Context) : Controller {
     private fun restartLink() {
         link.stop()
         lostBattery()
-        if (sourcesOn) settings.address?.let { link.start(it, settings.password) }
+        if (sourcesOn) battery?.let { link.start(it, settings.password) }
         changed()
     }
 
@@ -278,6 +294,7 @@ class RideController(context: Context) : Controller {
     // ---------- What comes in ----------
 
     private fun onLink(state: LinkState) {
+        if (battery == null && state != LinkState.NONE_CHOSEN) return
         note("link: ${state.name.lowercase()}")
         if (state == LinkState.CONNECTED) connected = true else lostBattery()
         changed()
@@ -291,10 +308,12 @@ class RideController(context: Context) : Controller {
     }
 
     private fun onSample(reading: BmsSample) {
+        if (battery == null) return
         val sample = reading.copy(timeMs = Clock.now())
         recorder?.battery(sample)
         engine.onBms(sample)
         lastSample = sample
+        if (sample.packV > 0) lastVolts = LastVolts(sample.timeMs, sample.packV, sample.cellsV.takeIf { it.isNotEmpty() }?.average()?.toFloat(), sample.cellsV.minOrNull())
         dirty = true
         changed()
     }
@@ -356,12 +375,29 @@ class RideController(context: Context) : Controller {
 
     // ---------- Rides ----------
 
+    override fun choose(vehicle: Vehicle) {
+        if (riding || vehicle == this.vehicle) return
+        link.stop()
+        lostBattery()
+        save(force = true)
+        this.vehicle = vehicle
+        settings.vehicle = vehicle
+        stopping = null
+        fastSinceMs = 0L
+        mustStopFirst = false
+        open(battery)
+        if (sourcesOn) battery?.let { link.start(it, settings.password) }
+        changed()
+    }
+
+    /** How many are aboard changes what a scooter takes; on a bicycle it says nothing. */
+    private fun aboard(people: Int) = if (vehicle == Vehicle.BICYCLE) 1 else people.also { settings.people = it }
+
     override fun startRide(people: Int) {
         if (riding) return setPeople(people)
         Clock.follow()
         val now = Clock.now()
-        settings.people = people
-        engine.startRide(now, people)
+        engine.startRide(now, aboard(people))
         riding = true
         lastTraceM = -1f
         stopping = null
@@ -378,8 +414,7 @@ class RideController(context: Context) : Controller {
     }
 
     override fun setPeople(people: Int) {
-        settings.people = people
-        engine.setPeople(people)
+        engine.setPeople(aboard(people))
         dirty = true
         changed()
     }
@@ -418,7 +453,7 @@ class RideController(context: Context) : Controller {
 
     /** A ride nobody ended is over when the scooter last moved. */
     private fun endForgottenRide() {
-        if (riding && Clock.now() - engine.lastRidingMs >= FORGOTTEN_MS) finishRide(engine.lastRidingMs)
+        if (riding && Clock.now() - engine.lastRidingMs >= if (vehicle == Vehicle.BICYCLE) FORGOTTEN_BICYCLE_MS else FORGOTTEN_MS) finishRide(engine.lastRidingMs)
     }
 
     private fun resumeUnfinishedRide() {
@@ -431,9 +466,10 @@ class RideController(context: Context) : Controller {
         updateRecording()
     }
 
-    /** Rides from before power was kept get theirs from their full recording, once. */
+    /** Rides from before power and voltages were kept get theirs from their full recording, once. */
     private fun redrawOldRides() {
-        if (settings.peaksKept) return
+        if (settings.voltsKept) return
+        val (store, recordings) = books.getValue(Vehicle.SCOOTER).run { store to recordings }
         val old = store.rides().filter { recordings.has(it.startMs) }.map { it.startMs }
         exportWorker.execute {
             for (startMs in old) {
@@ -441,15 +477,17 @@ class RideController(context: Context) : Controller {
                 // Deleted meanwhile, it must not come back.
                 if (ride != null) main.post { if (store.rides().any { it.startMs == startMs }) { store.add(ride); changed() } }
             }
-            main.post { settings.peaksKept = true }
+            main.post { settings.voltsKept = true }
         }
     }
 
     override fun rides(): List<RideSummary> = store.rides()
     override fun ride(startMs: Long): RideSummary? = store.ride(startMs)
     override fun deleteRide(startMs: Long) {
-        deleteRecording(startMs)
-        store.delete(startMs)
+        // The time for "Undo" may have run out after the rider went on to the other vehicle.
+        val book = books.values.firstOrNull { b -> b.store.rides().any { it.startMs == startMs } } ?: return
+        deleteRecording(startMs, book.recordings)
+        book.store.delete(startMs)
     }
 
     // ---------- The battery ----------
@@ -488,6 +526,11 @@ class RideController(context: Context) : Controller {
         lostBattery()
         if (riding) finishRide(Clock.now()) else save(force = true)
         settings.setBattery(address, name)
+        lastVolts = null
+        open(address)
+    }
+
+    private fun open(address: String?) {
         lastSample = null
         lastSaved = null
         dirty = false
@@ -513,14 +556,16 @@ class RideController(context: Context) : Controller {
 
     private fun loadEngine(address: String?): RideEngine {
         val saved = store.readEngine(address)
+        val electric = vehicle == Vehicle.SCOOTER
         val engine = try {
-            Models.engine(saved)
+            Models.engine(saved, electric)
         } catch (e: Exception) {
             Log.e(TAG, "The learned state could not be read", e)
             store.setAsideEngine(address)
-            Models.engine(null)
+            Models.engine(null, electric)
         }
         if (engine.discardedSaved) store.setAsideEngine(address)
+        if (!electric) return engine
         engine.setNominalAh(settings.nominalAh(address))
         if (engine.state.ride == null) engine.setPeople(settings.people)
         return engine
@@ -531,10 +576,11 @@ class RideController(context: Context) : Controller {
         if (stopping != null) keepParking()
         if (!dirty && !force) return
         dirty = false
+        if (battery != null) settings.lastVolts = lastVolts
         val json = engine.save()
         if (json == lastSaved) return
         lastSaved = json
-        store.writeEngine(settings.address, json)
+        store.writeEngine(battery, json)
     }
 
     // ---------- Recording everything ----------
@@ -555,10 +601,11 @@ class RideController(context: Context) : Controller {
         recorder?.stop()
         recorder = null
         if (ride == null || ride == noRecordingFor) return
-        recorder = Recorder(context, recordings, ride, ::recorderClosed).also { recorders += it }
+        val into = recordings
+        recorder = Recorder(context, into, ride) { recorderClosed(it, into) }.also { recorders += it }
     }
 
-    private fun recorderClosed(closed: Recorder) {
+    private fun recorderClosed(closed: Recorder, recordings: Recordings) {
         recorders -= closed
         if (!closed.discard) recordings.grew(closed.rideMs, closed.bytes)
         if (closed === recorder) {
@@ -570,7 +617,7 @@ class RideController(context: Context) : Controller {
         changed()
     }
 
-    private fun deleteRecording(rideMs: Long) {
+    private fun deleteRecording(rideMs: Long, recordings: Recordings = this.recordings) {
         recorders.forEach { if (it.rideMs == rideMs) it.discard = true }
         recordings.delete(rideMs)
     }
@@ -588,9 +635,11 @@ class RideController(context: Context) : Controller {
 
     // ---------- Export ----------
 
-    override fun export(startMs: Long?, to: Uri, onProgress: (Float) -> Unit, onDone: (Boolean) -> Unit) {
+    override fun export(vehicle: Vehicle, startMs: Long?, to: Uri, onProgress: (Float) -> Unit, onDone: (Boolean) -> Unit) {
         save(force = true)
-        val underWay = if (riding) rideSoFar() else null
+        val (store, recordings) = books.getValue(vehicle).run { store to recordings }
+        val electric = vehicle == Vehicle.SCOOTER
+        val underWay = if (riding && vehicle == this.vehicle) rideSoFar() else null
         val known = store.rides().map { ride -> ExportRide(ride.startMs, true) { store.ride(ride.startMs) } } +
             listOfNotNull(underWay?.let { ExportRide(it.startMs, false) { it } })
         // A recording may outlive its ride, when what the app knew about the ride could not be read any more.
@@ -604,11 +653,11 @@ class RideController(context: Context) : Controller {
         update()
         service?.refreshNotice()
         exportWorker.execute {
-            val exporter = Exporter(context, recordings, log) { share -> main.post { onProgress(share) } }
+            val exporter = Exporter(context, recordings, log, electric) { share -> main.post { onProgress(share) } }
             val good = try {
                 writing?.flushNow()
                 if (startMs != null && startMs != Controller.REPORT && rides.isEmpty()) throw IOException("No such ride")
-                val learned = store.engines().map { (battery, saved) ->
+                val learned = if (!electric) emptyList() else store.engines().map { (battery, saved) ->
                     LearnedBattery(battery, battery == address, settings.nominalAhOf(battery), saved)
                 }
                 exporter.write(to, rides, learnedJson(learned), report = startMs == Controller.REPORT)
@@ -638,13 +687,14 @@ class RideController(context: Context) : Controller {
             avgKmh = if (ride.movingSeconds > 0) ride.km / ride.movingSeconds * 3600 else 0f, maxKmh = ride.maxKmh,
             startPercent = percent?.plus(ride.percentUsed), endPercent = percent, trace = ride.trace,
             regenWh = ride.regenWh, maxWatts = ride.maxWatts, maxRegenWatts = ride.maxRegenWatts,
+            startVolts = ride.startVolts, endVolts = ride.endVolts,
         )
     }
 
     override fun exportName(startMs: Long?): String {
         if (startMs == Controller.REPORT) return "SZ Scooter report ${Exporter.folderName(Clock.now()).substringBefore('_')}.zip"
         val time = Exporter.folderName(startMs ?: Clock.now())
-        return "SZ Scooter ${if (startMs == null) time.substringBefore('_') else time.replace('_', ' ')}.zip"
+        return "SZ Scooter ${if (vehicle == Vehicle.BICYCLE) "bicycle " else ""}${if (startMs == null) time.substringBefore('_') else time.replace('_', ' ')}.zip"
     }
 
     // Last, so that everything above exists when a forgotten ride is ended here.
@@ -655,6 +705,7 @@ class RideController(context: Context) : Controller {
             override fun onRaw(sent: Boolean, bytes: ByteArray) { recorder?.message(sent, bytes) }
             override fun onNote(note: String) = this@RideController.note(note)
             override fun onSettings(settings: BmsSettings) {
+                if (battery == null) return
                 engine.onSettings(settings)
                 changed()
             }
@@ -675,6 +726,8 @@ class RideController(context: Context) : Controller {
         const val WAKE_LOCK_MS = 60_000L
         const val EXPORT_LOCK_MS = 30 * 60_000L
         const val FORGOTTEN_MS = 20 * 60_000L
+        /** A rest on a bicycle ride is longer, and a climb pushed on foot slower than riding. */
+        const val FORGOTTEN_BICYCLE_MS = 60 * 60_000L
         const val AUTO_START_MS = 10_000L
         const val RIDING_KMH = 8f
         const val CREEP_KMH = 3f

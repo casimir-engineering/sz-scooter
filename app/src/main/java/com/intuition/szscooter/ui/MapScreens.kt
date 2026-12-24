@@ -9,11 +9,14 @@ import com.intuition.szscooter.Directions
 import com.intuition.szscooter.LiveState
 import com.intuition.szscooter.Place
 import com.intuition.szscooter.R
+import com.intuition.szscooter.Vehicle
 import com.intuition.szscooter.core.RideSummary
 
 /** The whole screen a map: where the scooter is parked with the road that led there, or one ride ([startMs]). */
 class MapScreen(host: Host, startMs: Long?) : PageScreen(host) {
-    private val map = RoadMap(look, still = false)
+    private val vehicle = host.controller.live.vehicle
+    private val scale = ColorScale.of(vehicle)
+    private val map = RoadMap(look, scale, still = false)
     private val parking = if (startMs == null) host.controller.parking else null
     private val ride: RideSummary? = if (startMs != null) host.controller.ride(startMs) else lastRide(host)
     private val distance = look.text(18f, look.medium, look.ink2)
@@ -63,8 +66,8 @@ class MapScreen(host: Host, startMs: Long?) : PageScreen(host) {
             body.add(look.text(22f, look.semibold).apply {
                 text = listOfNotNull(brief(ride), ride.whPerKm?.let { look.str(R.string.wh_km_value, fmt.one(it)) }).joinToString("  ·  ")
             })
-            body.add(ScaleView(look, fmt), top = look.dp(12))
-            body.add(look.text(16f, look.medium, look.ink2).apply { setText(R.string.profile_green) }, top = look.dp(6))
+            body.add(ScaleView(look, fmt, scale), top = look.dp(12))
+            body.add(look.text(16f, look.medium, look.ink2).apply { setText(if (vehicle == Vehicle.BICYCLE) R.string.slope_colors else R.string.profile_green) }, top = look.dp(6))
             map.set(ride.trace, null)
             map.lookAt(ride.trace.map { it.lat to it.lon })
         }
@@ -112,7 +115,7 @@ class DirectionsScreen(host: Host, to: Place, onFoot: Boolean) : PageScreen(host
     init {
         title.setText(R.string.directions)
         val directions = Directions(look.context)
-        val apps = directions.apps(to, onFoot)
+        val apps = directions.apps(to, onFoot, host.controller.live.vehicle)
         if (apps.isEmpty()) body.add(look.text(18f, look.medium, look.ink2).apply { setText(R.string.no_map_app) })
         var more = false
         for (app in apps) {

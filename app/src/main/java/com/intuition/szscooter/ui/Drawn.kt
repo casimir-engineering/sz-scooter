@@ -61,12 +61,12 @@ class Stat(private val look: Look, label: Int, private val size: Float = 30f) : 
     }
 }
 
-/** The road so far as a silhouette, in the colors of [PowerScale]. In detail, bars under the road show how strongly braking charged the battery. */
+/** The road so far as a silhouette, in the colors of its [scale]. In detail, bars under the road show how strongly braking charged the battery. */
 @SuppressLint("ViewConstructor")
-class ProfileView(private val look: Look, private val fmt: Fmt, private val detailed: Boolean) : View(look.context) {
-    private val steps = PowerScale.SHADES
+class ProfileView(private val look: Look, private val fmt: Fmt, private val scale: ColorScale, private val detailed: Boolean) : View(look.context) {
+    private val steps = scale.shades
     private val paths = Array(steps) { Path() }
-    private val paints = Array(steps) { i -> Paint().apply { color = PowerScale.color(i) } }
+    private val paints = Array(steps) { i -> Paint().apply { color = scale.color(i) } }
     private val back = Array(steps) { Path() }
     private val basePaint = Paint().apply { color = look.line }
     private val text = look.paint(look.medium, look.dp(14f * look.textScale), look.ink2)
@@ -106,18 +106,19 @@ class ProfileView(private val look: Look, private val fmt: Fmt, private val deta
         // A flat road stays flat: small bumps are not blown up to the full height.
         val span = max(high - low, 25f)
         fun y(a: Float) = bottom - (0.24f + 0.76f * (a - low) / span) * (bottom - top)
+        val values = scale.values(trace)
         var x0 = 0f; var y0 = y(alt[0])
         for (i in trace.indices) {
             val x1 = trace[i].meters / total * width
             val y1 = y(alt[i])
-            paths[PowerScale.shade(trace[i].power)].run {
+            paths[scale.shade(values[i])].run {
                 // Half a pixel of overlap hides the seam between two slices.
                 moveTo(x0, bottom); lineTo(x0, y0); lineTo(x1 + 0.6f, y1); lineTo(x1 + 0.6f, bottom); close()
             }
             val gave = trace[i].regenPower
             if (detailed && gave > 5) {
-                val deep = max(1 - 2 * PowerScale.at(-gave), 0.06f) * (backRoom - look.dp(4f))
-                back[PowerScale.shade(-gave)].addRect(x0, ground + look.dp(2f), x1 + 0.6f, ground + look.dp(2f) + deep, Path.Direction.CW)
+                val deep = max(1 - 2 * scale.place(-gave), 0.06f) * (backRoom - look.dp(4f))
+                back[scale.shade(-gave)].addRect(x0, ground + look.dp(2f), x1 + 0.6f, ground + look.dp(2f) + deep, Path.Direction.CW)
             }
             x0 = x1; y0 = y1
         }

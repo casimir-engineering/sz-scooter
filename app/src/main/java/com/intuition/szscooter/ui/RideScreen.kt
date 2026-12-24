@@ -8,20 +8,24 @@ import com.intuition.szscooter.GpsState
 import com.intuition.szscooter.LinkState
 import com.intuition.szscooter.LiveState
 import com.intuition.szscooter.R
+import com.intuition.szscooter.Vehicle
+import com.intuition.szscooter.core.ride.Slope
 
 /** While riding. Every view has a fixed place, so new readings never move anything. */
 class RideScreen(host: Host) : Screen(host) {
-    private val sign = RideSign(look)
-    private val profile = ProfileView(look, fmt, detailed = false)
-    private val scale = ScaleView(look, fmt)
-    private val now = Stat(look, R.string.stat_now)
-    private val average = Stat(look, R.string.stat_average)
-    private val power = Stat(look, R.string.stat_power)
+    private val bicycle = host.controller.live.vehicle == Vehicle.BICYCLE
+    private val colors = ColorScale.of(host.controller.live.vehicle)
+    private val sign = RideSign(look, electric = !bicycle)
+    private val profile = ProfileView(look, fmt, colors, detailed = false)
+    private val scale = ScaleView(look, fmt, colors)
+    private val now = Stat(look, if (bicycle) R.string.stat_slope else R.string.stat_now)
+    private val average = Stat(look, if (bicycle) R.string.avg_speed else R.string.stat_average)
+    private val power = Stat(look, if (bicycle) R.string.stat_altitude else R.string.stat_power)
     private val distance = Stat(look, R.string.stat_distance)
     private val time = Stat(look, R.string.stat_time)
     private val climbed = Stat(look, R.string.stat_climbed)
     private val stats = listOf(now, average, power, distance, time, climbed)
-    private val people = PeopleSwitch(look) { host.controller.setPeople(it); show(host.controller.live) }
+    private val people = IconSwitch(look, listOf(R.drawable.ic_one_person, R.drawable.ic_two_people), listOf(R.string.one_person, R.string.two_people)) { host.controller.setPeople(it + 1); show(host.controller.live) }
     private val float = look.button(R.string.float_button, Look.Kind.PLAIN) { host.float() }
     private val end = look.button(R.string.end_ride, Look.Kind.PLAIN) { endTapped() }
     private var recording = false
@@ -38,7 +42,8 @@ class RideScreen(host: Host) : Screen(host) {
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) = place(r - l, b - t)
     }.apply {
         addView(sign); addView(profile); addView(scale); stats.forEach { addView(it) }
-        addView(people); addView(float); addView(end); addView(mark)
+        if (!bicycle) addView(people)
+        addView(float); addView(end); addView(mark)
     }
     override val view: View get() = layout
 
@@ -76,9 +81,14 @@ class RideScreen(host: Host) : Screen(host) {
 
         var y = bottom - buttons
         val third = (w - gap * 2) / 3
-        put(people, x, y, third, buttons)
-        put(float, x + third + gap, y, third, buttons)
-        put(end, x + (third + gap) * 2, y, w - (third + gap) * 2, buttons)
+        if (bicycle) {
+            val half = (w - gap) / 2
+            put(float, x, y, half, buttons); put(end, x + half + gap, y, w - half - gap, buttons)
+        } else {
+            put(people, x, y, third, buttons)
+            put(float, x + third + gap, y, third, buttons)
+            put(end, x + (third + gap) * 2, y, w - (third + gap) * 2, buttons)
+        }
 
         // Text starts a little inside the sign's line, so it lines up with what is on the sign.
         val inset = if (wide) 0 else look.dp(8)
@@ -137,14 +147,20 @@ class RideScreen(host: Host) : Screen(host) {
         recording = s.recording != null; mark.set(recording); placeMark()
         sign.set(Reading(look, fmt, s))
         profile.set(ride.trace)
+        distance.set(fmt.one(ride.km), look.str(R.string.unit_km))
+        fmt.duration(ride.totalSeconds).let { (v, u) -> time.set(v, u) }
+        climbed.set(fmt.whole(ride.climbM), look.str(R.string.unit_m))
+        if (bicycle) {
+            now.set(Slope.now(ride.trace)?.let { fmt.whole(it) } ?: Reading.DASH, look.str(R.string.unit_percent))
+            average.set(if (ride.movingSeconds >= 10) fmt.one(ride.km * 3600 / ride.movingSeconds) else Reading.DASH, look.str(R.string.unit_kmh))
+            power.set(s.engine.altitudeM?.let { fmt.whole(it) } ?: Reading.DASH, look.str(R.string.unit_m))
+            return
+        }
         val whKm = look.str(R.string.unit_wh_km)
         now.set(s.engine.whPerKmNow?.takeIf { live }?.let { fmt.one(it) } ?: Reading.DASH, whKm)
         average.set(ride.whPerKm?.let { fmt.one(it) } ?: Reading.DASH, whKm)
         power.set(s.engine.powerW?.takeIf { live }?.let { fmt.fixed(it / 1000f, 1) } ?: Reading.DASH, look.str(R.string.unit_kw))
-        distance.set(fmt.one(ride.km), look.str(R.string.unit_km))
-        fmt.duration(ride.totalSeconds).let { (v, u) -> time.set(v, u) }
-        climbed.set(fmt.whole(ride.climbM), look.str(R.string.unit_m))
-        people.set(s.engine.people)
+        people.set(s.engine.people - 1)
     }
 
     /** One line on top of the sign: the worst thing first. */
@@ -157,12 +173,13 @@ class RideScreen(host: Host) : Screen(host) {
             s.link == LinkState.CONNECTED && Words.hasCutOff(sample) -> {
                 sign.notice(look.str(R.string.cut_off), look.str(Words.cutReason(sample!!.problem)), RideSign.Tone.STOP); act(null)
             }
-            s.link == LinkState.BLUETOOTH_OFF -> say(R.string.ride_bt_off, RideSign.Tone.WARN, { host.turnOnBluetooth() })
-            s.link == LinkState.NO_PERMISSION -> say(R.string.no_nearby_body, RideSign.Tone.WARN, { host.allow("nearby") })
-            s.link == LinkState.NEEDS_PASSWORD -> say(R.string.ride_password, RideSign.Tone.WARN, { host.open("password") })
+            bicycle && s.gps == GpsState.OK -> { sign.notice("", "", RideSign.Tone.NONE); act(null) }
+            !bicycle && s.link == LinkState.BLUETOOTH_OFF -> say(R.string.ride_bt_off, RideSign.Tone.WARN, { host.turnOnBluetooth() })
+            !bicycle && s.link == LinkState.NO_PERMISSION -> say(R.string.no_nearby_body, RideSign.Tone.WARN, { host.allow("nearby") })
+            !bicycle && s.link == LinkState.NEEDS_PASSWORD -> say(R.string.ride_password, RideSign.Tone.WARN, { host.open("password") })
             s.gps == GpsState.OFF -> say(R.string.gps_off, RideSign.Tone.WARN, { host.turnOnLocation() })
             s.gps == GpsState.NO_PERMISSION -> say(R.string.gps_denied, RideSign.Tone.WARN, { host.allow("location") })
-            s.link != LinkState.CONNECTED ->
+            !bicycle && s.link != LinkState.CONNECTED ->
                 if (sample != null) say(R.string.lost_since, RideSign.Tone.WARN, null, fmt.clock(sample.timeMs))
                 else say(R.string.lost, RideSign.Tone.WARN)
             sample?.problem != null -> say(Words.warning(sample.problem!!), RideSign.Tone.WARN)

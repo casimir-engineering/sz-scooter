@@ -228,4 +228,37 @@
     <string name="update_check">Check for updates</string>
     <string name="update_auto">Download new versions</string>
     <string name="update_auto_hint">On Wi-Fi only. You decide when to install.</string>
+
+    <!-- Scooter or bicycle, and voltages -->
+    <string name="which_vehicle">What are you riding?</string>
+    <string name="scooter">Scooter</string>
+    <string name="bicycle">Bicycle</string>
+    <string name="my_bicycle">My bicycle</string>
+    <string name="cycle_title">Ready for your first ride</string>
+    <string name="cycle_body">Tap “Start ride” and set off. You see your speed, how far you have come and every climb. Afterwards the map shows how steep each stretch was.</string>
+    <string name="cycled_climbed">%1$s m climbed</string>
+    <string name="record_bicycle_hint">Keeps the motion and GPS data of each ride for you to export.</string>
+    <string name="stat_slope">Slope</string>
+    <string name="stat_altitude">Altitude</string>
+    <string name="stat_descended">Descended</string>
+    <string name="steepest_up">Steepest climb</string>
+    <string name="steepest_down">Steepest descent</string>
+    <string name="slope_colors">Colors show how steep the road was: yellow to red going up, green to light blue going down.</string>
+    <string name="slope_spoken">Colors for how steep the road is: light blue for 10 percent and more going down, through green to white on the flat, yellow at 3 percent going up, orange at 6 to 10, red at 15 and more</string>
+    <string name="unit_v">V</string>
+    <string name="unit_percent">%</string>
+    <string name="voltage">Voltage</string>
+    <string name="volts_value">%1$s V</string>
+    <string name="volts_from_to">%1$s → %2$s V</string>
+    <string name="volts_pack">Whole battery</string>
+    <string name="volts_cell">Average cell</string>
+    <string name="volts_lowest">Lowest cell</string>
+    <string name="volts_read">Last read</string>
+    <string name="ride_lowest">Lowest cell %1$s V</string>
+    <string name="ride_volts">Battery voltage</string>
+    <string name="ride_cell_volts">Average cell voltage</string>
+    <plurals name="ride_count">
+        <item quantity="one">%1$d ride</item>
+        <item quantity="other">%1$d rides</item>
+    </plurals>
 </resources>

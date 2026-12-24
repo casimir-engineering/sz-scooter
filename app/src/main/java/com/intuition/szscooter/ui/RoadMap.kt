@@ -37,7 +37,7 @@ import kotlin.math.max
  * internet; the streets under them come from OpenFreeMap.
  */
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
-class RoadMap(private val look: Look, private val still: Boolean) : FrameLayout(look.context) {
+class RoadMap(private val look: Look, private val scale: ColorScale, private val still: Boolean) : FrameLayout(look.context) {
     private val view: MapView
     private var map: MapLibreMap? = null
     private var style: Style? = null
@@ -194,8 +194,9 @@ class RoadMap(private val look: Look, private val still: Boolean) : FrameLayout(
     /** In the colors of the scale, like the profile of the ride. */
     private fun road(): String {
         if (ride.size < 2) return NOTHING
+        val values = scale.values(ride)
         return ride.indices.drop(1).joinToString(",", """{"type":"FeatureCollection","features":[""", "]}") { i ->
-            val color = String.format(Locale.ROOT, "#%06X", PowerScale.color(PowerScale.shade(ride[i].power)) and 0xFFFFFF)
+            val color = String.format(Locale.ROOT, "#%06X", scale.color(scale.shade(values[i])) and 0xFFFFFF)
             val a = ride[i - 1]; val b = ride[i]
             """{"type":"Feature","properties":{"color":"$color"},"geometry":{"type":"LineString","coordinates":[${at(a.lat, a.lon)},${at(b.lat, b.lon)}]}}"""
         }

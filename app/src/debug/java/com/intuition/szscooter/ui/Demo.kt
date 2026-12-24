@@ -10,7 +10,7 @@ import kotlin.math.abs
 import kotlin.math.sin
 
 /** `am start ... --es demo riding|recording|parked|first|lost|cutoff|low|learning|
- * searching|lastseen|nothing|exportfail` shows the screens with made-up data. */
+ * searching|lastseen|nothing|exportfail|bicycle|cycling` shows the screens with made-up data. */
 object Demo {
     private var fake: FakeController? = null
     fun controller(activity: Activity): Controller? {
@@ -18,6 +18,7 @@ object Demo {
         if (fake?.name != name) { fake?.quit(); fake = FakeController(name, activity.applicationContext) }
         return fake
     }
+    fun opensAtChoice(activity: Activity) = !activity.intent.hasExtra("demo") && fake == null
     fun scanner(@Suppress("UNUSED_PARAMETER") activity: Activity): BmsScanner? = fake?.let { FakeScanner(it.name == "nothing") }
 }
 
@@ -44,6 +45,8 @@ private class FakeController(val name: String, private val app: android.content.
         else -> LinkState.CONNECTED
     }
     private var gps = GpsState.OK
+    private var vehicle = if (name == "bicycle" || name == "cycling") Vehicle.BICYCLE else Vehicle.SCOOTER
+    override fun choose(vehicle: Vehicle) { this.vehicle = vehicle; tell() }
     private var people = if (name == "low") 2 else 1
     private var percent = when (name) { "low" -> 14f; "cutoff" -> 5f; "learning" -> 88f; else -> 71f }
     private var ride: RideProgress? = null
@@ -55,7 +58,7 @@ private class FakeController(val name: String, private val app: android.content.
         set(on) { field = on; tell() }
     override fun recordingsBytes() = if (list.isEmpty()) 0L else 148_000_000L
     override fun hasRecording(startMs: Long) = list.indexOfFirst { it.startMs == startMs } % 3 == 0
-    override fun export(startMs: Long?, to: android.net.Uri, onProgress: (Float) -> Unit, onDone: (Boolean) -> Unit) {
+    override fun export(vehicle: Vehicle, startMs: Long?, to: android.net.Uri, onProgress: (Float) -> Unit, onDone: (Boolean) -> Unit) {
         for (i in 1..40) handler.postDelayed({ onProgress(i / 40f) }, i * 150L)
         handler.postDelayed({
             if (name != "exportfail") app.contentResolver.openOutputStream(to)!!.use { out ->
@@ -73,11 +76,11 @@ private class FakeController(val name: String, private val app: android.content.
             val start = now - i * 21L * 3600_000 - 3_000_000
             val trace = trace(km * 1000)
             list += RideSummary(start, start + (km * 150_000).toLong(), 1 + i % 2, km, (km * 130).toInt(), km * 31.4f, km * 0.52f,
-                29.3f + i * 0.7f, km * 9f, km * 8.4f, 27.6f, 47.2f, 82f, (82 - km * 1.9f).coerceAtLeast(6f), trace,
+                if (vehicle == Vehicle.BICYCLE) null else 29.3f + i * 0.7f, km * 9f, km * 8.4f, 27.6f, 47.2f, 82f, (82 - km * 1.9f).coerceAtLeast(6f), trace,
                 if (i == 3) null else trace.sumOf { (it.regenWh ?: 0f).toDouble() }.toFloat(),
-                if (i == 3) null else 6840f, if (i == 3) null else 1420f)
+                if (i == 3) null else 6840f, if (i == 3) null else 1420f, Volts(70.9f, 4.17f), Volts(64.3f, 3.78f))
         }
-        if (name == "riding" || name == "recording" || name == "lost" || name == "cutoff" || name == "low") begin(8420f)
+        if (name == "riding" || name == "recording" || name == "lost" || name == "cutoff" || name == "low" || name == "cycling") begin(8420f)
         if (name == "lost") link = LinkState.SEARCHING
         tick()
     }
@@ -130,10 +133,11 @@ private class FakeController(val name: String, private val app: android.content.
         val battery = BatteryEstimate(percent, if (name == "learning") 7f else 2.4f, capacity, if (name == "learning") 4.1f else 0.6f,
             nominalAh, learned, left, full, 0.062f, Chemistry.NMC, 6, 0.023f, 12.3f)
         fun range(w: Float) = RangeEstimate(left / w, left / w * .88f, left / w * 1.12f, w)
-        return LiveState(link, gps, EngineState(if (ride != null && gps == GpsState.OK) speed() else null, 41f, battery.takeIf { chosen },
+        return LiveState(if (vehicle == Vehicle.BICYCLE) LinkState.NONE_CHOSEN else link, gps, EngineState(if (ride != null && gps == GpsState.OK) speed() else null, 41f, battery.takeIf { chosen },
             sample.takeIf { chosen }, power, power?.let { 28f + 14f * sin(seconds / 9f) }, range(whKm).takeIf { chosen },
             listOf(range(30.1f), range(36.5f)).takeIf { chosen }, people, ride, (full / whKm).takeIf { chosen }), "ANT-BLE20PHUB".takeIf { chosen },
-            if (ride != null && recordEverything) Recording(now - 60_000, 4_200_000) else null)
+            if (ride != null && recordEverything) Recording(now - 60_000, 4_200_000) else null,
+            vehicle, if (chosen) LastVolts(sample.timeMs, sample.packV, sample.cellsV.average().toFloat(), sample.cellsV.min()) else null)
     }
     override fun observe(observer: (LiveState) -> Unit) { observers += observer; observer(live) }
     override fun unobserve(observer: (LiveState) -> Unit) { observers -= observer }

@@ -1,9 +1,12 @@
 SZ Scooter: exported data
 
-rides.csv            one line per ride, with the name of its folder
+rides.csv            one line per ride, with the name of its folder. start_v and end_v are the whole battery's
+                     voltage at the start and end of the ride, start_cell_v and end_cell_v the average of its cells
 learned.json         what the app has learned about each battery (a battery is named by a short code)
 connection_log.txt   what the connection to the battery did: time_ms, the phone's local time, what happened
 read_motion.py       turns motion.bin into tables (Python 3): python3 read_motion.py <folder>/motion.bin
+
+Bicycle rides are exported apart from scooter rides: without learned.json, connection_log.txt and battery columns.
 
 Each ride has a folder named by the phone's local time at its start.
 
@@ -12,7 +15,8 @@ track.csv            the road: a point about every 10 m, farther apart on long r
                      wh_per_km is what the stretch up to the point took, below 0 where braking gave more
                      back than it took. regen_wh is what braking put back on it (empty: not known).
                      power_w is the battery's mean power over the stretch, below 0 when it was charged, and
-                     moving_s the seconds of riding it is taken over
+                     moving_s the seconds of riding it is taken over. For a bicycle there is slope_percent instead,
+                     above 0 uphill
 
 Only for rides recorded with "everything" on:
 gps.csv              every position from the satellites, about one a second

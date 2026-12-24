@@ -7,8 +7,10 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.util.AtomicFile
 import android.util.Log
+import com.intuition.szscooter.Vehicle
 import com.intuition.szscooter.core.RideSummary
 import com.intuition.szscooter.core.TracePoint
+import com.intuition.szscooter.core.Volts
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
@@ -22,9 +24,9 @@ import java.util.zip.InflaterInputStream
 import kotlin.math.roundToInt
 
 /** Rides and the learned state on disk. Called on the main thread; the disk work runs in order on one thread. */
-internal class RideStore(private val context: Context) {
+internal class RideStore(private val context: Context, private val vehicle: Vehicle) {
     private val disk = Executors.newSingleThreadExecutor { Thread(it, "storage") }
-    private val database = Database(context)
+    private val database = Database(context, if (vehicle == Vehicle.SCOOTER) "rides.db" else "rides-bicycle.db")
 
     private val firstRead = disk.submit(Callable {
         guarded("read the rides", emptyList()) {
@@ -68,6 +70,10 @@ internal class RideStore(private val context: Context) {
                     put("regen_wh", ride.regenWh)
                     put("max_w", ride.maxWatts)
                     put("max_regen_w", ride.maxRegenWatts)
+                    put("start_v", ride.startVolts?.pack)
+                    put("start_cell_v", ride.startVolts?.cell)
+                    put("end_v", ride.endVolts?.pack)
+                    put("end_cell_v", ride.endVolts?.cell)
                 }
                 database.writableDatabase
                     .insertWithOnConflict("rides", null, values, SQLiteDatabase.CONFLICT_REPLACE)
@@ -87,7 +93,7 @@ internal class RideStore(private val context: Context) {
     // ---------- What the engine has learned: one file per battery ----------
 
     private fun engineFile(address: String?) =
-        AtomicFile(File(context.filesDir, "engine-${address?.filter(Char::isLetterOrDigit) ?: "none"}.json"))
+        AtomicFile(File(context.filesDir, if (vehicle == Vehicle.BICYCLE) "bicycle.json" else "engine-${address?.filter(Char::isLetterOrDigit) ?: "none"}.json"))
 
     fun readEngine(address: String?): String? = disk.submit(Callable {
         try {
@@ -159,6 +165,8 @@ internal class RideStore(private val context: Context) {
         regenWh = c.floatOrNull(14),
         maxWatts = c.floatOrNull(15),
         maxRegenWatts = c.floatOrNull(16),
+        startVolts = c.floatOrNull(17)?.let { Volts(it, c.floatOrNull(18)) },
+        endVolts = c.floatOrNull(19)?.let { Volts(it, c.floatOrNull(20)) },
     )
 
     private fun Cursor.floatOrNull(column: Int) = if (isNull(column)) null else getFloat(column)
@@ -204,17 +212,19 @@ internal class RideStore(private val context: Context) {
         }
     }
 
-    private class Database(context: Context) : SQLiteOpenHelper(context, "rides.db", null, 3) {
+    private class Database(context: Context, name: String) : SQLiteOpenHelper(context, name, null, 4) {
         override fun onCreate(db: SQLiteDatabase) = db.execSQL(
             "CREATE TABLE rides (start_ms INTEGER PRIMARY KEY, end_ms INTEGER NOT NULL, people INTEGER NOT NULL, " +
                 "km REAL NOT NULL, moving_s INTEGER NOT NULL, wh REAL NOT NULL, ah REAL NOT NULL, wh_per_km REAL, " +
                 "climb_m REAL NOT NULL, descent_m REAL NOT NULL, avg_kmh REAL NOT NULL, max_kmh REAL NOT NULL, " +
-                "start_percent REAL, end_percent REAL, trace BLOB, regen_wh REAL, max_w REAL, max_regen_w REAL)"
+                "start_percent REAL, end_percent REAL, trace BLOB, regen_wh REAL, max_w REAL, max_regen_w REAL, " +
+                "start_v REAL, start_cell_v REAL, end_v REAL, end_cell_v REAL)"
         )
 
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
             if (oldVersion < 2) db.execSQL("ALTER TABLE rides ADD COLUMN regen_wh REAL")
             if (oldVersion < 3) for (c in listOf("max_w", "max_regen_w")) db.execSQL("ALTER TABLE rides ADD COLUMN $c REAL")
+            if (oldVersion < 4) for (c in listOf("start_v", "start_cell_v", "end_v", "end_cell_v")) db.execSQL("ALTER TABLE rides ADD COLUMN $c REAL")
         }
     }
 
@@ -223,6 +233,7 @@ internal class RideStore(private val context: Context) {
         val SUMMARY = arrayOf(
             "start_ms", "end_ms", "people", "km", "moving_s", "wh", "ah", "wh_per_km",
             "climb_m", "descent_m", "avg_kmh", "max_kmh", "start_percent", "end_percent", "regen_wh", "max_w", "max_regen_w",
+            "start_v", "start_cell_v", "end_v", "end_cell_v",
         )
     }
 }

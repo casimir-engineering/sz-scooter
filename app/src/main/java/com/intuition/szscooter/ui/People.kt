@@ -52,19 +52,19 @@ class PeopleButton(private val look: Look, people: Int) : LinearLayout(look.cont
     }
 }
 
-/** The small switch while riding: one figure or two. */
+/** A small switch of two drawings, such as one figure or two while riding. */
 @SuppressLint("ViewConstructor")
-class PeopleSwitch(private val look: Look, private val pick: (Int) -> Unit) : LinearLayout(look.context) {
-    private var people = 0
-    private val halves = List(2) { i ->
+class IconSwitch(private val look: Look, icons: List<Int>, names: List<Int>, private val pick: (Int) -> Unit) : LinearLayout(look.context) {
+    private var chosen = -1
+    private val halves = icons.mapIndexed { i, icon ->
         ImageView(look.context).apply {
-            setImageResource(if (i == 0) R.drawable.ic_one_person else R.drawable.ic_two_people)
+            setImageResource(icon)
             scaleType = ImageView.ScaleType.CENTER_INSIDE
             setPadding(look.dp(6), look.dp(14), look.dp(6), look.dp(14))
-            contentDescription = look.str(if (i == 0) R.string.one_person else R.string.two_people)
+            contentDescription = look.str(names[i])
             isClickable = true; isFocusable = true
             accessibilityDelegate = AsButton
-            setOnClickListener { pick(i + 1) }
+            setOnClickListener { pick(i) }
         }
     }
 
@@ -73,11 +73,11 @@ class PeopleSwitch(private val look: Look, private val pick: (Int) -> Unit) : Li
         halves.forEach { addView(it, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f)) }
     }
 
-    fun set(people: Int) {
-        if (people == this.people) return
-        this.people = people
+    fun set(chosen: Int) {
+        if (chosen == this.chosen) return
+        this.chosen = chosen
         halves.forEachIndexed { i, v ->
-            val on = i + 1 == people
+            val on = i == chosen
             v.isSelected = on
             v.setColorFilter(if (on) look.ground else look.ink)
             v.background = look.pressable(if (on) look.shape(14f, look.ink) else null, if (on) look.ground else look.ink)

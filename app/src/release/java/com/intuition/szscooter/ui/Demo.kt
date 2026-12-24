@@ -7,5 +7,6 @@ import com.intuition.szscooter.Controller
 /** Made-up batteries and rides exist in debug builds only. */
 object Demo {
     fun controller(@Suppress("UNUSED_PARAMETER") activity: Activity): Controller? = null
+    fun opensAtChoice(@Suppress("UNUSED_PARAMETER") activity: Activity) = true
     fun scanner(@Suppress("UNUSED_PARAMETER") activity: Activity): BmsScanner? = null
 }

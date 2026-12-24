@@ -3,7 +3,9 @@ package com.intuition.szscooter.record
 import android.content.Context
 import android.provider.Settings
 import android.util.Log
+import com.intuition.szscooter.Vehicle
 import com.intuition.szscooter.core.RideSummary
+import com.intuition.szscooter.core.Volts
 import com.intuition.szscooter.core.record.BlockFile
 import com.intuition.szscooter.core.record.BlockInfo
 import com.intuition.szscooter.core.record.Csv
@@ -22,9 +24,9 @@ import java.util.concurrent.Executors
  * Where the full recordings are: one folder per ride, named by the ride's start, with one file for each time the
  * recording was started. Called on the main thread unless said otherwise.
  */
-internal class Recordings(private val context: Context) {
-    private val root = File(context.filesDir, "recordings")
-    private val trackTimes = File(context.filesDir, "track-times")
+internal class Recordings(private val context: Context, vehicle: Vehicle) {
+    private val root = File(context.filesDir, if (vehicle == Vehicle.SCOOTER) "recordings" else "recordings-bicycle")
+    private val trackTimes = File(context.filesDir, if (vehicle == Vehicle.SCOOTER) "track-times" else "track-times-bicycle")
     private val disk = Executors.newSingleThreadExecutor { Thread(it, "recordings") }
     private val firstLook = disk.submit(Callable {
         root.listFiles().orEmpty().mapNotNull { f -> f.name.toLongOrNull()?.let { it to size(f) } }.toMap()
@@ -104,7 +106,25 @@ internal class Recordings(private val context: Context) {
         }
         power.sortBy { it.timeMs }
         val drawn = if (ride.trace.any { it.watts != null }) ride else Regen.retrace(ride, fixes.sortedBy { it.timeMs }, power) ?: ride
-        return if (drawn.maxWatts == null && power.isNotEmpty()) Regen.peaks(drawn, power) else drawn
+        val peaked = if (drawn.maxWatts == null && power.isNotEmpty()) Regen.peaks(drawn, power) else drawn
+        return if (peaked.startVolts == null) withVolts(peaked) else peaked
+    }
+
+    /** The first and the last voltage of the ride, when its recording was already running then. */
+    private fun withVolts(ride: RideSummary): RideSummary {
+        val cells = List(32) { "cell_${it + 1}_v" }
+        var first: Pair<Long, Volts>? = null; var last = first
+        rows(ride.startMs, Stream.BATTERY, "time_ms", "pack_v", "current_a", *cells.toTypedArray()) { v ->
+            val time = v[0]?.toLongOrNull() ?: return@rows
+            val pack = v[1]?.toFloatOrNull()?.takeIf { it > 0 } ?: return@rows
+            // A charger would lift the last one.
+            if ((v[2]?.toFloatOrNull() ?: 0f) < 0) return@rows
+            val volts = Volts(pack, v.drop(3).mapNotNull { it?.toFloatOrNull() }.takeIf { it.isNotEmpty() }?.average()?.toFloat())
+            if (first.let { it == null || time < it.first }) first = time to volts
+            if (last.let { it == null || time > it.first }) last = time to volts
+        }
+        val a = first ?: return ride; val b = last ?: return ride
+        return if (a.first > ride.startMs + NEAR_MS || b.first < ride.endMs - NEAR_MS) ride else ride.copy(startVolts = a.second, endVolts = b.second)
     }
 
     private inline fun rows(rideMs: Long, stream: Stream, vararg columns: String, each: (List<String?>) -> Unit) {
@@ -141,6 +161,7 @@ internal class Recordings(private val context: Context) {
     companion object {
         private const val TAG = "SzScooterRecordings"
         const val PART = ".rec"
+        private const val NEAR_MS = 60_000L
 
         fun remove(folder: File) {
             folder.listFiles().orEmpty().forEach { it.delete() }

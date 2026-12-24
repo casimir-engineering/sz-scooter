@@ -10,7 +10,7 @@ import com.intuition.szscooter.core.ride.SpeedMeter
 import com.intuition.szscooter.core.ride.metersBetween
 import kotlin.math.exp
 
-class RideEngineImpl(saved: String?) : RideEngine {
+class RideEngineImpl(saved: String?, private val electric: Boolean) : RideEngine {
     override val discardedSaved: Boolean
     private val battery: BatteryModel
     private val consumption: ConsumptionModelImpl
@@ -84,7 +84,7 @@ class RideEngineImpl(saved: String?) : RideEngine {
 
     private fun followRide(r: OpenRide, fix: GpsFix) {
         val silent = lastBmsMs == NEVER || fix.timeMs - lastBmsMs > GAP_MS
-        val fast = speed > RIDING_MPS
+        val fast = speed > if (electric) RIDING_MPS else CYCLING_MPS
         if (!silent) {
             slowSinceMs = 0
             leftBehind = false
@@ -129,6 +129,7 @@ class RideEngineImpl(saved: String?) : RideEngine {
             }
             if (r != null) {
                 r.reading(w, moving)
+                if (w >= 0 || moving) r.volts(sample)
                 heardInRide = true
                 leftBehind = false
                 slowSinceMs = 0
@@ -250,7 +251,7 @@ class RideEngineImpl(saved: String?) : RideEngine {
         owed = Owed.NOTHING
         lastFix = fix
         ride?.let {
-            it.trace(altitude.altitudeM, if (it.meters < 200) usualWhPerKm().toFloat() else null, kmh(), fix.lat, fix.lon)
+            it.trace(altitude.altitudeM, if (electric && it.meters < 200) usualWhPerKm().toFloat() else null, kmh(), fix.lat, fix.lon)
             followRide(it, fix)
         }
         cached = null
@@ -303,7 +304,7 @@ class RideEngineImpl(saved: String?) : RideEngine {
         recent.clear()
         window.clear()
         glided.fill(Double.NaN)
-        ride = OpenRide(timeMs).also { it.startPercent = battery.estimate?.percent }
+        ride = OpenRide(timeMs, electric).also { r -> r.startPercent = battery.estimate?.percent; sample?.let(r::volts) }
         lastRidingMs = timeMs
         anchor = lastFix
         heardInRide = false
@@ -438,7 +439,7 @@ class RideEngineImpl(saved: String?) : RideEngine {
     private fun restore(o: Map<*, *>) {
         people = (o["people"].num()?.toInt() ?: 1).coerceIn(1, 2)
         peopleTold = o["told"] == true
-        val r = OpenRide.restore(o["ride"]) ?: return
+        val r = OpenRide.restore(o["ride"], electric) ?: return
         ride = r
         val riding = o["riding"].nums(3)
         lastRidingMs = riding?.get(0)?.toLong() ?: r.startMs
@@ -471,6 +472,8 @@ class RideEngineImpl(saved: String?) : RideEngine {
         const val BRIDGE_MS = 60_000L
         /** Faster than anyone walks. */
         const val RIDING_MPS = 8 / 3.6
+        /** A bicycle goes uphill slower than that. */
+        const val CYCLING_MPS = 6 / 3.6
         const val RIDING_W = 150.0
         /** This long without battery and without speed, and the scooter is parked. */
         const val PARKED_MS = 120_000L

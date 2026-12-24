@@ -10,6 +10,7 @@ import com.intuition.szscooter.core.record.BlockFile
 import com.intuition.szscooter.core.record.BlockInfo
 import com.intuition.szscooter.core.record.Csv
 import com.intuition.szscooter.core.record.Stream
+import com.intuition.szscooter.core.ride.Slope
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.OutputStream
@@ -30,6 +31,8 @@ internal class Exporter(
     private val context: Context,
     private val recordings: Recordings,
     private val log: ConnectionLog,
+    /** Without a battery there is nothing to say about one. */
+    private val electric: Boolean,
     private val onProgress: (Float) -> Unit,
 ) {
     private var total = 1L
@@ -49,8 +52,10 @@ internal class Exporter(
         } ?: throw IOException("No file to write to")
         stream.use { raw ->
             val zip = ZipOutputStream(raw.buffered(1 shl 16))
-            zip.file("connection_log.txt") { log.copy(it) }
-            zip.file("learned.json") { it.write(learned.encodeToByteArray()) }
+            if (electric) {
+                zip.file("connection_log.txt") { log.copy(it) }
+                zip.file("learned.json") { it.write(learned.encodeToByteArray()) }
+            }
             if (report) {
                 zip.finish()
                 zip.flush()
@@ -59,7 +64,7 @@ internal class Exporter(
             }
             zip.file("README.txt") { asset("README.txt", it) }
             zip.file("read_motion.py") { asset("read_motion.py", it) }
-            val table = StringBuilder(RIDES_COLUMNS).append('\n')
+            val table = StringBuilder(if (electric) RIDES_COLUMNS else BICYCLE_COLUMNS).append('\n')
             val taken = HashSet<String>()
             for (ride in rides) {
                 val name = folderName(ride.startMs).let { n ->
@@ -113,18 +118,23 @@ internal class Exporter(
         tell()
     }
 
-    private fun line(ride: ExportRide, s: RideSummary?, name: String, recorded: Boolean, damaged: Int): String = Csv()
+    private fun line(ride: ExportRide, s: RideSummary?, name: String, recorded: Boolean, damaged: Int): String = if (!electric) Csv()
+        .add(name).add(ride.startMs).add(s?.endMs.takeIf { ride.finished }).add(ride.finished).add(s?.km, 3).add(s?.movingSeconds)
+        .add(s?.climbM, 1).add(s?.descentM, 1).add(s?.avgKmh, 2).add(s?.maxKmh, 2).add(recorded).add(damaged).take()
+        else Csv()
         .add(name).add(ride.startMs).add(s?.endMs.takeIf { ride.finished }).add(ride.finished).add(s?.people).add(s?.km, 3)
         .add(s?.movingSeconds).add(s?.wh, 2).add(s?.ah, 3).add(s?.whPerKm, 2).add(s?.climbM, 1).add(s?.descentM, 1)
         .add(s?.avgKmh, 2).add(s?.maxKmh, 2).add(s?.startPercent, 2).add(s?.endPercent, 2).add(recorded).add(damaged).add(s?.regenWh, 2)
-        .add(s?.maxWatts, 0).add(s?.maxRegenWatts, 0).take()
+        .add(s?.maxWatts, 0).add(s?.maxRegenWatts, 0)
+        .add(s?.startVolts?.pack, 2).add(s?.startVolts?.cell, 3).add(s?.endVolts?.pack, 2).add(s?.endVolts?.cell, 3).take()
 
     private fun track(ride: RideSummary, out: OutputStream) {
         val times = recordings.trackTimes(ride.startMs)
         val csv = Csv()
-        out.line("time_ms,distance_m,latitude_deg,longitude_deg,altitude_m,speed_km_h,wh_per_km,regen_wh,power_w,moving_s")
+        out.line("time_ms,distance_m,latitude_deg,longitude_deg,altitude_m,speed_km_h," + if (electric) "wh_per_km,regen_wh,power_w,moving_s" else "slope_percent")
+        val slopes = if (electric) null else Slope.along(ride.trace)
         var at = 0
-        for (p in ride.trace) {
+        for ((i, p) in ride.trace.withIndex()) {
             while (at + 1 < times.size && times[at + 1].first <= p.meters) at++
             val a = times.getOrNull(at); val b = times.getOrNull(at + 1)
             val time = when {
@@ -134,7 +144,8 @@ internal class Exporter(
                     a.second + ((b.second - a.second) * ((p.meters - a.first) / (b.first - a.first))).toLong()
                 else -> null
             }
-            csv.add(time).add(p.meters, 0).add(p.lat, 6).add(p.lon, 6).add(p.altitudeM, 1).add(p.speedKmh, 1).add(p.whPerKm, 1).add(p.regenWh, 3).add(p.watts, 0).add(p.seconds, 1)
+            csv.add(time).add(p.meters, 0).add(p.lat, 6).add(p.lon, 6).add(p.altitudeM, 1).add(p.speedKmh, 1)
+            if (slopes != null) csv.add(slopes[i], 1) else csv.add(p.whPerKm, 1).add(p.regenWh, 3).add(p.watts, 0).add(p.seconds, 1)
             out.line(csv.take())
         }
     }
@@ -239,7 +250,10 @@ internal class Exporter(
             Stream.MESSAGES to "battery_messages.csv", Stream.NOTES to "notes.csv",
         )
         private const val RIDES_COLUMNS = "folder,time_ms,end_time_ms,finished,people,distance_km,moving_s,energy_wh," +
-            "charge_ah,wh_per_km,climb_m,descent_m,average_km_h,top_km_h,start_percent,end_percent,full_recording,damaged_blocks,regen_wh,max_power_w,max_regen_w"
+            "charge_ah,wh_per_km,climb_m,descent_m,average_km_h,top_km_h,start_percent,end_percent,full_recording,damaged_blocks,regen_wh,max_power_w,max_regen_w," +
+            "start_v,start_cell_v,end_v,end_cell_v"
+        private const val BICYCLE_COLUMNS = "folder,time_ms,end_time_ms,finished,distance_km,moving_s,climb_m,descent_m," +
+            "average_km_h,top_km_h,full_recording,damaged_blocks"
         private val FOLDER = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm", Locale.ROOT)
 
         fun folderName(startMs: Long): String = FOLDER.format(Instant.ofEpochMilli(startMs).atZone(ZoneId.systemDefault()))

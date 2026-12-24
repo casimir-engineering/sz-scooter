@@ -53,6 +53,11 @@ class BatteryScreen(host: Host) : PageScreen(host) {
     private val cells = CellsView(look, fmt)
     private val cellsText = look.text(16f, look.medium, look.ink2)
     private val cellsBlock = look.column()
+    private val voltage = look.column()
+    private val pack: FactRow
+    private val cell: FactRow
+    private val lowest: FactRow
+    private val readAt: FactRow
     private val health = look.text(16f, look.medium, look.ink2)
     private val fullRange: FactRow
     private val used: FactRow
@@ -86,6 +91,13 @@ class BatteryScreen(host: Host) : PageScreen(host) {
         fullRange = fact(R.string.full_charge)
         used = fact(R.string.full_charges)
 
+        // Known from the last reading, also while the battery is out of reach.
+        fun row(id: Int) = FactRow(look, look.str(id), null).also { voltage.add(it) }
+        voltage.add(heading(R.string.voltage))
+        voltage.add(View(look.context), height = look.dp(10))
+        pack = row(R.string.volts_pack); cell = row(R.string.volts_cell); lowest = row(R.string.volts_lowest); readAt = row(R.string.volts_read)
+        body.add(voltage, top = look.dp(24))
+
         cellsBlock.add(heading(R.string.cells))
         cellsBlock.add(cells, top = look.dp(10))
         cellsBlock.add(cellsText, top = look.dp(12))
@@ -101,7 +113,7 @@ class BatteryScreen(host: Host) : PageScreen(host) {
         temperature = fact(R.string.temp_battery)
         electronics = fact(R.string.temp_electronics)
 
-        measured = (0 until body.childCount).map(body::getChildAt)
+        measured = (0 until body.childCount).map(body::getChildAt) - voltage
         body.add(heading(R.string.this_battery), top = look.dp(24))
         body.add(View(look.context), height = look.dp(10))
         name = fact(R.string.this_battery)
@@ -153,6 +165,13 @@ class BatteryScreen(host: Host) : PageScreen(host) {
 
     override fun show(s: LiveState) {
         which(s)
+        voltage.show(s.volts != null)
+        s.volts?.let { v ->
+            pack.value.put(look.str(R.string.volts_value, fmt.fixed(v.pack, 2)))
+            cell.show(v.cell != null); v.cell?.let { cell.value.put(look.str(R.string.volts_value, fmt.fixed(it, 3))) }
+            lowest.show(v.lowest != null); v.lowest?.let { lowest.value.put(look.str(R.string.volts_value, fmt.fixed(it, 3))) }
+            readAt.value.put(fmt.moment(v.timeMs))
+        }
         val b = s.engine.battery
         if (known != (b != null)) { known = b != null; measured.forEach { it.show(b != null) } }
         if (b == null) return

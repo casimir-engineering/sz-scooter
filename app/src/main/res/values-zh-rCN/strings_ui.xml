@@ -214,4 +214,36 @@
     <string name="update_check">检查更新</string>
     <string name="update_auto">自动下载新版本</string>
     <string name="update_auto_hint">只在 Wi-Fi 下下载，何时安装由你决定。</string>
+
+    <!-- Scooter or bicycle, and voltages -->
+    <string name="which_vehicle">今天骑什么？</string>
+    <string name="scooter">电动车</string>
+    <string name="bicycle">自行车</string>
+    <string name="my_bicycle">我的自行车</string>
+    <string name="cycle_title">准备好第一次骑行了吗</string>
+    <string name="cycle_body">点“开始骑行”就可以出发。你会看到车速、骑了多远和每一段爬升，骑完后地图会显示每段路有多陡。</string>
+    <string name="cycled_climbed">爬升 %1$s 米</string>
+    <string name="record_bicycle_hint">保留每次骑行的运动和 GPS 数据，可以导出。</string>
+    <string name="stat_slope">坡度</string>
+    <string name="stat_altitude">海拔</string>
+    <string name="stat_descended">下降</string>
+    <string name="steepest_up">最陡上坡</string>
+    <string name="steepest_down">最陡下坡</string>
+    <string name="slope_colors">颜色表示路有多陡：上坡从黄色到红色，下坡从绿色到浅蓝色。</string>
+    <string name="slope_spoken">颜色表示坡度：下坡 10% 及以上为浅蓝色，经绿色到平路的白色，上坡 3% 为黄色，6% 到 10% 为橙色，15% 及以上为红色</string>
+    <string name="unit_v">V</string>
+    <string name="unit_percent">%</string>
+    <string name="voltage">电压</string>
+    <string name="volts_value">%1$s V</string>
+    <string name="volts_from_to">%1$s → %2$s V</string>
+    <string name="volts_pack">整块电池</string>
+    <string name="volts_cell">电芯平均</string>
+    <string name="volts_lowest">最低电芯</string>
+    <string name="volts_read">上次读取</string>
+    <string name="ride_lowest">最低电芯 %1$s V</string>
+    <string name="ride_volts">电池电压</string>
+    <string name="ride_cell_volts">电芯平均电压</string>
+    <plurals name="ride_count">
+        <item quantity="other">%1$d 次骑行</item>
+    </plurals>
 </resources>

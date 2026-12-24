@@ -126,6 +126,13 @@ data class TracePoint(
     }
 }
 
+/** The voltage of the whole battery and the average of its cells. */
+data class Volts(val pack: Float, val cell: Float?) {
+    companion object {
+        fun of(sample: BmsSample): Volts? = if (sample.packV > 0) Volts(sample.packV, sample.cellsV.takeIf { it.isNotEmpty() }?.average()?.toFloat()) else null
+    }
+}
+
 data class RideProgress(
     val startMs: Long,
     val people: Int,
@@ -146,6 +153,9 @@ data class RideProgress(
     /** The highest single reading of the battery's power, and of the power braking put back; null when unknown. */
     val maxWatts: Float? = null,
     val maxRegenWatts: Float? = null,
+    /** The first and the newest reading of the ride; null when no battery was heard. */
+    val startVolts: Volts? = null,
+    val endVolts: Volts? = null,
 )
 
 /** A finished ride, as kept in the list. */
@@ -170,6 +180,9 @@ data class RideSummary(
     /** The highest single reading of the battery's power, and of the power braking put back; null when unknown. */
     val maxWatts: Float? = null,
     val maxRegenWatts: Float? = null,
+    /** The first and the newest reading of the ride; null when no battery was heard. */
+    val startVolts: Volts? = null,
+    val endVolts: Volts? = null,
 )
 
 /** What the engine knows right now. */
@@ -246,5 +259,6 @@ object Models {
     fun battery(saved: String?): BatteryModel = BatteryModelImpl(saved)
     fun consumption(saved: String?): ConsumptionModel = ConsumptionModelImpl(saved)
     fun altitude(): AltitudeTracker = AltitudeTrackerImpl()
-    fun engine(saved: String?): RideEngine = RideEngineImpl(saved)
+    /** [electric] is false for a vehicle without a battery: then nothing is guessed about energy. */
+    fun engine(saved: String?, electric: Boolean = true): RideEngine = RideEngineImpl(saved, electric)
 }

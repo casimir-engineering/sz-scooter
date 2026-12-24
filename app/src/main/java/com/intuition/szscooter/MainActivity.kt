@@ -70,7 +70,8 @@ class MainActivity : Activity(), Host {
 
         asking = saved?.getString("asking")
 
-        if (saved == null) openAsked()
+        // A ride under way goes straight on; so does the way to a new version.
+        if (saved == null && !openAsked() && controller.live.engine.ride == null && Demo.opensAtChoice(this)) routes.add("vehicle")
         window.setDecorFitsSystemWindows(false)
         stage = Stage(look) { isInPictureInPictureMode }
         stage.setOnApplyWindowInsetsListener { _, i ->
@@ -109,9 +110,11 @@ class MainActivity : Activity(), Host {
     }
 
     /** From the notification about a new version. */
-    private fun openAsked() {
-        if (intent.action == UPDATES && routes.lastOrNull() != "updates") routes.add("updates")
+    private fun openAsked(): Boolean {
+        val asked = intent.action == UPDATES
+        if (asked && routes.lastOrNull() != "updates") routes.add("updates")
         intent.action = Intent.ACTION_MAIN
+        return asked
     }
 
     override fun onStart() {
@@ -156,14 +159,30 @@ class MainActivity : Activity(), Host {
     private fun render(s: LiveState) {
         stage.float.set(Reading(look, fmt, s))
         val riding = s.engine.ride != null
+        // The scooter rode off before anything was chosen.
+        if (riding) routes.remove("vehicle")
+        if (s.vehicle != parked.vehicle) renewParked()
         val key = routes.lastOrNull() ?: if (riding) "riding" else "parked"
         if (key != currentKey) swap(key)
         if (!stage.floating || !isInPictureInPictureMode) current?.show(s)
         val keepOn = riding && !isInPictureInPictureMode
         val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
         if (keepOn != (window.attributes.flags and flag != 0)) if (keepOn) window.addFlags(flag) else window.clearFlags(flag)
-        floats = riding || s.link == LinkState.CONNECTED
+        floats = riding || s.link == LinkState.CONNECTED && key != "vehicle"
         updateFloating()
+    }
+
+    /** The main screen is made for one vehicle. */
+    private fun renewParked() {
+        val old = parked
+        parked = ParkedScreen(this)
+        if (current === old) currentKey = "" else old.close()
+    }
+
+    override fun choose(vehicle: Vehicle) {
+        controller.choose(vehicle)
+        routes.remove("vehicle")
+        render(controller.live)
     }
 
     private fun swap(key: String) {
@@ -172,6 +191,7 @@ class MainActivity : Activity(), Host {
         val parts = key.split(':')
         val next = when (parts[0]) {
             "parked" -> parked
+            "vehicle" -> VehicleScreen(this)
             "riding" -> RideScreen(this)
             "battery" -> BatteryScreen(this)
             "password" -> PasswordScreen(this)
@@ -201,6 +221,8 @@ class MainActivity : Activity(), Host {
     @SuppressLint("GestureBackNavigation", "MissingSuperCall")
     override fun onBackPressed() {
         when {
+            // Nothing is chosen yet: there is nothing behind it to go back to.
+            currentKey == "vehicle" -> @Suppress("DEPRECATION") super.onBackPressed()
             routes.isNotEmpty() -> back()
             floats && enterFloating() -> {}
             else -> @Suppress("DEPRECATION") super.onBackPressed()
@@ -342,7 +364,7 @@ class MainActivity : Activity(), Host {
 
     override fun directions(to: Place) {
         val directions = Directions(this)
-        val apps = directions.apps(to, onFoot(to))
+        val apps = directions.apps(to, onFoot(to), controller.live.vehicle)
         if (apps.size != 1 || !directions.open(apps[0])) open("directions")
     }
 
