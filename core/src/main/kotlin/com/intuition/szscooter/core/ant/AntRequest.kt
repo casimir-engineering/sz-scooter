@@ -39,16 +39,21 @@ class AntRequest private constructor(private val frame: ByteArray, val kind: Kin
         fun settings(which: Settings) =
             AntRequest(frame(READ_SETTINGS, which.address, which.length), Kind.SETTINGS)
 
+        /** What the boards leave the factory with. The ANT app presents it by itself on every connection. */
+        const val FACTORY_PASSWORD = "12345678"
+
         /**
-         * The two reference projects put the login address in opposite byte orders. The first one here is the one
-         * with a board's answer on record (function 0x43, then a permission level); the other is for silence only.
-         * A login presents the password and is answered with a level: it stores nothing. In captures of the ANT app
-         * boards without a password are read without any login.
+         * First as the ANT app does it: eight characters, filled up with zeros. Then the longer login that a reference
+         * project has a board's answer to on record (function 0x43, then a permission level). A login presents the
+         * password and is answered with a level: it stores nothing. Boards give their readings without it.
          */
         fun logins(password: String): List<AntRequest> {
             val ascii = password.filter { it.code in 0x20..0x7E }.take(MAX_PASSWORD).toByteArray(Charsets.US_ASCII)
             if (ascii.isEmpty()) return emptyList()
-            return listOf(0x016A, 0x6A01).map { AntRequest(frame(LOG_IN, it, ascii.size, ascii), Kind.LOGIN) }
+            return listOf(
+                AntRequest(frame(LOG_IN, 0x014A, 8, ascii.copyOf(8)), Kind.LOGIN),
+                AntRequest(frame(LOG_IN, 0x016A, ascii.size, ascii), Kind.LOGIN),
+            )
         }
 
         private fun frame(function: Int, address: Int, length: Int, data: ByteArray = ByteArray(0)): ByteArray {

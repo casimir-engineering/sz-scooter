@@ -9,8 +9,8 @@ android {
         applicationId = "com.intuition.szscooter"
         minSdk = 31
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2"
+        versionCode = 3
+        versionName = "0.2.1"
     }
     // Every build is signed with this Mac's debug key, the key the other SZ apps use.
     signingConfigs {

@@ -31,8 +31,8 @@
     <string name="looking_title">Looking for your battery</string>
     <string name="looking_body">Switch the scooter on and stay next to it. Close the ANT app: the battery only talks to one app at a time.</string>
     <string name="reading_title">Reading your battery</string>
-    <string name="password_title">Your battery has a password</string>
-    <string name="password_body">It is the one set in the ANT app.</string>
+    <string name="password_title">Your battery is not answering</string>
+    <string name="password_body">Close the ANT app, then switch the scooter off and on again. If you set a password in the ANT app, enter it here.</string>
     <string name="password_button">Enter the password</string>
     <string name="choose_another">Choose another battery</string>
 
@@ -93,7 +93,7 @@
     <string name="lost_since">Battery out of reach, last seen %1$s</string>
     <string name="lost">Battery out of reach</string>
     <string name="ride_bt_off">Bluetooth is off. Tap to turn it on</string>
-    <string name="ride_password">Your battery has a password. Tap to enter it</string>
+    <string name="ride_password">The battery is not answering. Tap to enter its password</string>
 
     <!-- Battery page -->
     <string name="capacity_first">For now this is the label\'s number.</string>

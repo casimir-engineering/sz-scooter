@@ -8,7 +8,7 @@ import com.intuition.szscooter.core.Chemistry
 /** Turns checked frames into the app's own types. */
 object AntDecoder {
     /** What the board says it is doing, as told by its status byte. */
-    enum class Flow { UNKNOWN, CHARGING, DISCHARGING }
+    enum class Flow { UNKNOWN, IDLE, CHARGING, STANDBY, DISCHARGING }
 
     class Status(
         /** Current as sent by the board, its sign not yet judged. */
@@ -45,8 +45,10 @@ object AntDecoder {
         val leftAh = f.u32(54 + o) / 1e6f
         val totalAh = f.u32(58 + o) / 1e3f
         val flow = when (f.u8(7)) {
+            1 -> Flow.IDLE
             2 -> Flow.CHARGING
-            3 -> Flow.DISCHARGING
+            3 -> Flow.STANDBY
+            4 -> Flow.DISCHARGING
             else -> Flow.UNKNOWN
         }
         return Status(
@@ -80,8 +82,9 @@ object AntDecoder {
         val cellsV = List(cells) { f.u16be(6 + 2 * it) / 1000f }
         if (cellsV.all { it == 0f }) return null
         val packV = f.u16be(4) / 10f
-        // Six slots, of which the first four are wired as a rule.
-        val temperatures = List(4) { f.s16be(91 + 2 * it).toFloat() }.filter(::plausibleC)
+        // The board's own two come first: its switches and its balancer.
+        val temperatures = List(4) { f.s16be(95 + 2 * it).toFloat() }.filter(::plausibleC)
+        val mosC = f.s16be(91).toFloat().takeIf(::plausibleC)
         val percent = f.u8(74)
         val into = f.u8(103)
         val out = f.u8(104)
@@ -105,7 +108,7 @@ object AntDecoder {
                 bmsRemainingAh = leftAh,
                 bmsTotalAh = totalAh,
                 temperaturesC = temperatures,
-                mosTemperatureC = null,
+                mosTemperatureC = mosC,
                 charging = charging,
                 dischargeAllowed = out == 0x01 || out == CHARGER_CONNECTED,
                 chargeAllowed = into == 0x01 || into == WAITING,
@@ -235,9 +238,9 @@ class AntSettings {
 }
 
 /**
- * Whether a board counts current out of the battery as positive. The captured frames say it does, but the board's own
- * "charging" / "discharging" word is checked against the sign each time the current is large enough to be sure, and
- * a clear majority decides. Kept per battery through [save].
+ * Whether a board counts current out of the battery as positive. Boards in captures do. Only a board that keeps saying
+ * it is charging while the current reads as leaving is taken to count the other way round; a word that lags behind the
+ * throttle or the brake for a moment does not do that. Kept per battery through [save].
  */
 class CurrentSign(saved: String? = null) {
     private var votes = 0
@@ -246,22 +249,15 @@ class CurrentSign(saved: String? = null) {
     init {
         val parts = saved?.split(',')?.mapNotNull { it.toIntOrNull() }
         if (parts?.size == 2) {
-            votes = parts[0].coerceIn(-LIMIT, LIMIT)
+            votes = parts[0].coerceIn(-SURE, SURE)
             sign = if (parts[1] < 0) -1 else 1
         }
     }
 
     fun outgoing(rawA: Float, flow: AntDecoder.Flow): Float {
-        val told = when {
-            kotlin.math.abs(rawA) <= 1f || flow == AntDecoder.Flow.UNKNOWN -> 0
-            (rawA > 0) == (flow == AntDecoder.Flow.DISCHARGING) -> 1
-            else -> -1
-        }
-        if (told != 0) {
-            votes = (votes + told).coerceIn(-LIMIT, LIMIT)
-            if (votes >= SURE) sign = 1 else if (votes <= -SURE) sign = -1
-            // Until there is a majority, this one reading speaks for itself.
-            if (kotlin.math.abs(votes) < SURE) return rawA * told
+        if (flow == AntDecoder.Flow.CHARGING && kotlin.math.abs(rawA) > 1f) {
+            votes = (votes + if (rawA > 0) -1 else 1).coerceIn(-SURE, SURE)
+            if (votes == SURE) sign = 1 else if (votes == -SURE) sign = -1
         }
         return if (rawA == 0f) 0f else rawA * sign
     }
@@ -269,7 +265,7 @@ class CurrentSign(saved: String? = null) {
     fun save() = "$votes,$sign"
 
     private companion object {
-        const val SURE = 5
-        const val LIMIT = 30
+        /** Readings, one a second. */
+        const val SURE = 30
     }
 }

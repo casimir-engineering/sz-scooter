@@ -2,6 +2,7 @@ package com.intuition.szscooter.bms
 
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
 import android.bluetooth.le.BluetoothLeScanner
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
@@ -41,12 +42,40 @@ class AntScanner(private val context: Context) : BmsScanner {
         context.registerReceiver(receiver, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED))
         for (extra in BmsDebug.extraBatteries()) found[extra.address] = extra
         if (found.isNotEmpty()) tellSoon()
+        Bluetooth.log?.invoke("search started")
+        shared.run()
+        handler.postDelayed(report, REPORT_MS)
         begin()
+    }
+
+    /** A battery that another app on this phone is connected to, such as the ANT app, is in no scan. */
+    private val shared: Runnable = object : Runnable {
+        override fun run() {
+            for (device in Bluetooth.connected(context)) {
+                val name = nameOf(device)?.trim() ?: continue
+                if (!AntProtocol.isAntName(name) || found[device.address]?.looksLikeAnt == true) continue
+                Bluetooth.log?.invoke("found $name ..${device.address.takeLast(5)}, connected to another app on this phone")
+                found[device.address] = FoundBattery(device.address, name, NEAR, true)
+                tellSoon()
+            }
+            handler.postDelayed(this, SHARED_MS)
+        }
+    }
+
+    private val heard = HashSet<String>()
+    private val report = Runnable { summary() }
+
+    private fun summary() {
+        Bluetooth.log?.invoke(
+            "search: ${heard.size} devices heard, ${found.size} with a name, ${found.values.count { it.looksLikeAnt }} batteries"
+        )
     }
 
     override fun stop() {
         if (onFound == null) return
         onFound = null
+        summary()
+        heard.clear()
         context.unregisterReceiver(receiver)
         handler.removeCallbacksAndMessages(null)
         telling = false
@@ -73,7 +102,8 @@ class AntScanner(private val context: Context) : BmsScanner {
                 if (s != null) ScanBudget.spend()
                 scanner = s
             }
-        } catch (_: RuntimeException) {
+        } catch (e: RuntimeException) {
+            Bluetooth.log?.invoke("search refused: ${e.javaClass.simpleName}")
         }
         // Without permission or Bluetooth yet, or refused.
         if (scanner == null) handler.postDelayed(beginAgain, RETRY_MS)
@@ -95,6 +125,7 @@ class AntScanner(private val context: Context) : BmsScanner {
 
         override fun onScanFailed(errorCode: Int) {
             scanner = null
+            Bluetooth.log?.invoke("search failed, code $errorCode")
             if (onFound != null) {
                 handler.removeCallbacks(beginAgain)
                 handler.postDelayed(beginAgain, RETRY_MS)
@@ -105,12 +136,18 @@ class AntScanner(private val context: Context) : BmsScanner {
     private fun add(result: ScanResult) {
         if (onFound == null) return
         val address = result.device.address
+        heard += address
         val before = found[address]
-        val name = (result.scanRecord?.deviceName ?: nameOf(result) ?: before?.name)?.trim()
-        if (name.isNullOrEmpty()) return
+        val name = (result.scanRecord?.deviceName ?: nameOf(result.device) ?: before?.name)?.trim().orEmpty()
+        // The service the batteries talk through counts too: a battery can have been given any name.
         val offersService = result.scanRecord?.serviceUuids?.contains(SERVICE) == true
-        val ant = AntProtocol.isAntName(name) ||
-            (offersService && name.startsWith("ANT", ignoreCase = true)) || before?.looksLikeAnt == true
+        val ant = AntProtocol.isAntName(name) || offersService || before?.looksLikeAnt == true
+        if (name.isEmpty() && !ant) return
+        if (ant && before?.looksLikeAnt != true) {
+            val sent = result.scanRecord?.bytes?.dropLastWhile { it == 0.toByte() }?.joinToString("") { "%02x".format(it) }
+                ?.let { sent -> hidden(sent, address) }
+            Bluetooth.log?.invoke("found ${name.ifEmpty { "one without a name" }} ..${address.takeLast(5)} at ${result.rssi} dBm, sends $sent")
+        }
         // Smoothed, so that the list does not keep swapping rows.
         val rssi = if (before == null) result.rssi else (before.rssi * 3 + result.rssi) / 4
         val now = FoundBattery(address, name, rssi, ant)
@@ -119,8 +156,14 @@ class AntScanner(private val context: Context) : BmsScanner {
         tellSoon()
     }
 
-    private fun nameOf(result: ScanResult): String? = try {
-        result.device.name
+    /** Some batteries say their whole address in what they send. */
+    private fun hidden(sent: String, address: String): String {
+        val bytes = address.lowercase().split(':')
+        return sent.replace(bytes.joinToString(""), "-address-").replace(bytes.reversed().joinToString(""), "-address-")
+    }
+
+    private fun nameOf(device: BluetoothDevice): String? = try {
+        device.name
     } catch (_: SecurityException) {
         null
     }
@@ -138,5 +181,8 @@ class AntScanner(private val context: Context) : BmsScanner {
         val SERVICE: ParcelUuid = ParcelUuid.fromString("0000ffe0-0000-1000-8000-00805f9b34fb")
         const val RETRY_MS = 2_000L
         const val TELL_MS = 500L
+        const val SHARED_MS = 2_000L
+        const val REPORT_MS = 9_000L
+        const val NEAR = -50
     }
 }

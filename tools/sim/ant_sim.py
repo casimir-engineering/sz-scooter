@@ -231,7 +231,7 @@ class World:
             b = self.battery
             mv = millivolts(b.volts)
             out, into = self.switches()
-            state = 2 if self.amps < -0.3 else 3 if self.amps > 0.3 else 1
+            state = 2 if self.amps < -0.3 else 4 if self.amps > 0.3 else 1
             t = round(b.temp)
             hi, lo = max(mv), min(mv)
             amps = round(self.amps * 10)
@@ -324,11 +324,11 @@ class Conversation:
             return None
         function, address, size = request[2], request[3] | request[4] << 8, request[5]
         if function == 0x23:
-            if address != 0x016A:
+            if address != 0x014A or len(request) != 18:
                 return None
-            self.open = self.open or request[6:-4] == self.args.password.encode()
+            self.open = self.open or request[6:-4] == self.args.password.encode()[:8].ljust(8, b"\0")
             print("login", "accepted" if self.open else "refused", flush=True)
-            return frame(0x43, 0x016A, b"\x05\x00") if self.open else None
+            return frame(0x43, 0x014A, b"\x05\x00") if self.open else None
         if function not in (0x01, 0x02):
             print(f"REFUSED: the app asked for function 0x{function:02x}, which could change the board", flush=True)
             return None

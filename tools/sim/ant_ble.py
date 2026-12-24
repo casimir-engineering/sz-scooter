@@ -92,9 +92,12 @@ class BleBoard:
         # As captured: 0x1c, that is write, write without response and notify; and a second one that is never used.
         write = CharacteristicValue(write=self.on_write)
         p = Characteristic.Properties
-        self.ffe1 = Characteristic("FFE1", p.WRITE | p.WRITE_WITHOUT_RESPONSE | p.NOTIFY, Attribute.WRITEABLE, write)
+        way = p.NOTIFY if a.neighbour else p.WRITE | p.WRITE_WITHOUT_RESPONSE
+        self.ffe1 = Characteristic("FFE1", way | p.NOTIFY, Attribute.WRITEABLE, write)
         ffe2 = Characteristic("FFE2", p.WRITE | p.WRITE_WITHOUT_RESPONSE, Attribute.WRITEABLE, write)
         self.device.add_service(Service("FFE0", [self.ffe1, ffe2]))
+        if a.confirmed_only:
+            self.device.gatt_server.on_att_write_command = lambda *_: None
         self.device.on("connection", self.on_connection)
         await self.device.power_on()
         await self.advertise()
@@ -229,6 +232,8 @@ def main():
     p.add_argument("--random", action="store_true", help="a random static address instead of a public one")
     p.add_argument("--address", help="another address than the usual one")
     p.add_argument("--legacy", action="store_true", help="answer like the older boards")
+    p.add_argument("--confirmed-only", action="store_true", help="ignore requests sent without asking for a confirmation")
+    p.add_argument("--neighbour", action="store_true", help="take requests on FFE2 only")
     p.add_argument("--password", help="stay silent until this password is given")
     p.add_argument("--silent", action="store_true", help="never answer anything")
     p.add_argument("--slow", type=float, default=0.06, metavar="S", help="time before each answer (real boards: 0.06)")

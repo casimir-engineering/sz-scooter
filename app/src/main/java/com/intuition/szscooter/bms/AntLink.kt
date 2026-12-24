@@ -17,6 +17,7 @@ import com.intuition.szscooter.LinkState
 import com.intuition.szscooter.core.ant.AntProtocol
 import com.intuition.szscooter.core.ant.AntSession
 import com.intuition.szscooter.core.ant.CurrentSign
+import com.intuition.szscooter.core.record.PasswordMask
 
 /** Keeps the talk with one battery going: connects, asks once a second, and starts over whenever it goes quiet. */
 class AntLink(private val context: Context) : BmsLink {
@@ -40,6 +41,13 @@ class AntLink(private val context: Context) : BmsLink {
     /** Time spent connected without a word from the battery, over all connections since its last reading. */
     private var silentBeforeMs = 0L
     private var receiving = false
+    /** Connections made since [start], and how many more pieces of this one go into the log. */
+    private var connections = 0
+    private var piecesToLog = 0
+    private val mask = PasswordMask()
+    /** The way of writing that is being tried on a silent board, or that the board last answered to. */
+    private var confirmed = false
+    private var firstWay = false
     /** When the last connection was closed: some phones fail with status 133 when the next one follows at once. */
     private var closedAtMs = -PAUSE_MS
 
@@ -92,6 +100,8 @@ class AntLink(private val context: Context) : BmsLink {
         savedSign = memory.getString("sign:$address", null).orEmpty()
         sign = CurrentSign(savedSign)
         failures = 0
+        connections = 0
+        confirmed = memory.getBoolean("confirmed:$address", false)
         silentBeforeMs = 0
         if (!simulated) {
             context.registerReceiver(receiver, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED))
@@ -210,6 +220,9 @@ class AntLink(private val context: Context) : BmsLink {
         watch.stop()
         trying()
         if (this.address != address) return
+        // Every word of the first connections, so that one try is enough to see why a battery does not answer.
+        piecesToLog = if (++connections <= 5) 150 else 30
+        firstWay = confirmed
         val remembered = memory.getString("protocol:$address", null)?.let { saved ->
             AntProtocol.entries.firstOrNull { it.name == saved }
         }
@@ -258,6 +271,11 @@ class AntLink(private val context: Context) : BmsLink {
             enter(LinkState.NEEDS_PASSWORD)
             if (this.session !== session) return
         }
+        if (session.lastSampleAtMs == null && (silent / WRITE_WAY_MS % 2 == 1L) != (confirmed != firstWay)) {
+            confirmed = !confirmed
+            note(if (confirmed) "asking for a confirmation of what is sent" else "sending without confirmation")
+        }
+        (link as? BleTransport)?.confirmed = confirmed
         session.next(now)?.let { if (link.send(it)) raw(true, it.shown) }
         // Sending can end the connection.
         if (this.session === session) {
@@ -289,6 +307,9 @@ class AntLink(private val context: Context) : BmsLink {
         if (memory.getString("protocol:$address", null) != protocol) {
             memory.edit().putString("protocol:$address", protocol).apply()
         }
+        if (confirmed != memory.getBoolean("confirmed:$address", false)) {
+            memory.edit().putBoolean("confirmed:$address", confirmed).apply()
+        }
         val votes = sign.save()
         if (votes != savedSign) {
             savedSign = votes
@@ -312,6 +333,11 @@ class AntLink(private val context: Context) : BmsLink {
         if (BuildConfig.DEBUG) {
             Log.v("SzScooterLink", (if (sent) "> " else "< ") + bytes.joinToString("") { "%02x".format(it) })
         }
+        if (piecesToLog > 0) {
+            piecesToLog--
+            val shown = if (sent) bytes else mask.hide(bytes)
+            note((if (sent) "> " else "< ") + shown.joinToString("") { "%02x".format(it) })
+        }
         listener?.onRaw(sent, bytes)
     }
 
@@ -329,7 +355,9 @@ class AntLink(private val context: Context) : BmsLink {
 
     private companion object {
         const val QUIET_MS = 8_000L
-        const val NO_ANSWER_MS = 10_000L
+        const val NO_ANSWER_MS = 14_000L
+        /** Long enough to try both protocols twice. */
+        const val WRITE_WAY_MS = 6_500L
         const val PAUSE_MS = 400L
     }
 }

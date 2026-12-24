@@ -9,7 +9,7 @@ enum class AntProtocol {
     companion object {
         private val CURRENT_NAME = Regex("^ANT.?BLE(24|3).*", RegexOption.IGNORE_CASE)
         private val LEGACY_NAME = Regex("^ANT.?BLE([01]|22).*", RegexOption.IGNORE_CASE)
-        private val ANT_NAME = Regex("^ANT.?BLE.*", RegexOption.IGNORE_CASE)
+        private val ANT_NAME = Regex("^ANT([^a-z].*|BLE.*|BMS.*)?$", RegexOption.IGNORE_CASE)
 
         /** A first guess only: both are tried when the board stays silent. */
         fun byName(name: String?): AntProtocol? = when {
@@ -43,6 +43,7 @@ class AntSession(
     private val logins = ArrayDeque<AntRequest>()
     private val toRead = ArrayDeque(AntRequest.Settings.entries)
     private var sentSettings: BmsSettings? = null
+    private var factoryTried = password != null
 
     private var pending: AntRequest.Kind? = null
     private var pendingUntilMs = 0L
@@ -90,6 +91,11 @@ class AntSession(
                 if (++settingsTries >= 2) skipSetting()
             } else if (waitingFor != AntRequest.Kind.LOGIN) unanswered++
         }
+        if (!factoryTried && protocol == null && unanswered >= TRIES_EACH) {
+            factoryTried = true
+            onNote("no answer, trying the factory password as the ANT app does")
+            logins += AntRequest.logins(AntRequest.FACTORY_PASSWORD).first()
+        }
         logins.removeFirstOrNull()?.let {
             onNote("logging in")
             return send(it, now, LOGIN_GAP_MS)
@@ -124,6 +130,10 @@ class AntSession(
                 pending = null
                 nextAtMs = now
             }
+            return
+        }
+        if (!frame.legacy && frame.function == COMPLAINT) {
+            onNote("the board says code ${frame.u8(3)}")
             return
         }
         val status = AntDecoder.status(frame, wallClockMs)
@@ -181,6 +191,7 @@ class AntSession(
         const val PERIOD_MS = 1000L
         const val REPLY_MS = 1500L
         const val LOGIN_ANSWER = 0x43
+        const val COMPLAINT = 0xFF
         const val LOGIN_GAP_MS = 400L
         const val TRIES_EACH = 2
     }

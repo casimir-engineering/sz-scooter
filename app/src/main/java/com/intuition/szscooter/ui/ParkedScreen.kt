@@ -211,7 +211,7 @@ class ParkedScreen(host: Host) : Screen(host) {
             LinkState.CONNECTED -> say(R.string.reading_title, 0, 0) {}
         }
 
-        watchWait(looking || s.link == LinkState.CONNECTED && battery == null)
+        watchWait(looking || s.link == LinkState.NEEDS_PASSWORD || s.link == LinkState.CONNECTED && battery == null)
         record.set(host.controller.recordEverything)
         figure.show(s.link == LinkState.NONE_CHOSEN)
         rideBlock.show(s.link != LinkState.NONE_CHOSEN)

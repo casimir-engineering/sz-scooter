@@ -37,6 +37,10 @@ class BleTransport(
     private var discovering = false
     private var searchedAgain = false
     private var ready = false
+    /** Where requests go: the same characteristic as a rule, its neighbour on boards that only speak through it. */
+    private var writer: BluetoothGattCharacteristic? = null
+    /** Asks the board to confirm each piece, for one that ignores the ones sent without. */
+    var confirmed = false
 
     /** Pieces of the request being sent; one write at a time. */
     private val pieces = ArrayDeque<ByteArray>()
@@ -114,9 +118,11 @@ class BleTransport(
 
     private fun writeNext(): Unit = guard {
         val gatt = gatt ?: return@guard
-        val target = characteristic ?: return@guard
+        val target = writer ?: return@guard
         val piece = pieces.firstOrNull() ?: return@guard
-        val type = if (target.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE != 0) {
+        val quick = target.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE != 0
+        val sure = target.properties and BluetoothGattCharacteristic.PROPERTY_WRITE != 0
+        val type = if (quick && !(confirmed && sure)) {
             BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
         } else {
             BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
@@ -168,6 +174,7 @@ class BleTransport(
         val old = gatt
         gatt = null
         characteristic = null
+        writer = null
         if (old != null) {
             quietly { old.disconnect() }
             quietly { old.close() }
@@ -197,6 +204,7 @@ class BleTransport(
             })
         }
         val found = gatt.getService(SERVICE)?.getCharacteristic(CHARACTERISTIC)
+            ?: gatt.services.flatMap { it.characteristics }.firstOrNull { it.uuid == CHARACTERISTIC }
         if (found == null) {
             note("no FFE1 among them")
             if (searchedAgain) return@guard end()
@@ -205,6 +213,8 @@ class BleTransport(
             return@guard
         }
         characteristic = found
+        writer = found.takeIf(::writable) ?: found.service.characteristics.firstOrNull(::writable) ?: found
+        if (writer !== found) note("writing to ${short(writer!!.uuid)}")
         if (!gatt.setCharacteristicNotification(found, true)) return@guard end()
         val switch = found.getDescriptor(NOTIFY_SWITCH)
         if (switch == null) {
@@ -226,6 +236,9 @@ class BleTransport(
             end()
         }
     }
+
+    private fun writable(c: BluetoothGattCharacteristic) = c.properties and
+        (BluetoothGattCharacteristic.PROPERTY_WRITE or BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0
 
     private fun finish(gatt: BluetoothGatt) {
         if (ready) return

@@ -29,8 +29,8 @@
     <string name="looking_title">正在找你的电池</string>
     <string name="looking_body">请打开车的电源，站在车旁边。关掉蚂蚁 App：电池一次只能连一个 App。</string>
     <string name="reading_title">正在读取电池</string>
-    <string name="password_title">电池需要密码</string>
-    <string name="password_body">就是在蚂蚁 App 里设置的那个密码。</string>
+    <string name="password_title">电池没有回应</string>
+    <string name="password_body">请关掉蚂蚁 App，再把车的电源关掉重开。如果在蚂蚁 App 里设过密码，请在这里输入。</string>
     <string name="password_button">输入密码</string>
     <string name="choose_another">换一块电池</string>
 
@@ -88,7 +88,7 @@
     <string name="lost_since">连不上电池，上次读到是 %1$s</string>
     <string name="lost">连不上电池</string>
     <string name="ride_bt_off">蓝牙已关闭，点这里打开</string>
-    <string name="ride_password">电池需要密码，点这里输入</string>
+    <string name="ride_password">电池没有回应，点这里输入密码</string>
 
     <string name="capacity_first">目前先用标称的数字。</string>
     <string name="capacity_between">目前看在 %1$s 到 %2$s Ah 之间。</string>

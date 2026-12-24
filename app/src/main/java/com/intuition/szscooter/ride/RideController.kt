@@ -26,6 +26,7 @@ import com.intuition.szscooter.core.Models
 import com.intuition.szscooter.core.RideEngine
 import com.intuition.szscooter.core.RideSummary
 import com.intuition.szscooter.Clock
+import com.intuition.szscooter.bms.Bluetooth
 import com.intuition.szscooter.record.ConnectionLog
 import com.intuition.szscooter.record.ExportRide
 import com.intuition.szscooter.record.Exporter
@@ -606,6 +607,7 @@ class RideController(context: Context) : Controller {
                 changed()
             }
         }
+        Bluetooth.log = ::note
         note("started, ${Recorder.phone(this.context)}")
         (this.context as? Application)?.registerActivityLifecycleCallbacks(Screens())
         resumeUnfinishedRide()

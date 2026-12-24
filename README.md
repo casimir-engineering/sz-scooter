@@ -56,8 +56,9 @@ unpacks the motion data.
 SZ Scooter only reads. It never changes a setting on the battery.
 
 If it can't connect to yours, tap **Export a report** and attach the file to an
-[issue](https://github.com/casimir-engineering/sz-scooter/issues). It holds your phone's model, what the connection
-did and what was learned about the battery, but no ride and no place.
+[issue](https://github.com/casimir-engineering/sz-scooter/issues). It holds your phone's model, the battery's
+Bluetooth name, what the app and the battery said to each other and what was learned about the battery, but no password,
+no ride and no place.
 
 ## Building
 
