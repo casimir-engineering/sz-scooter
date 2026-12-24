@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="rides" type="id" />
+    <item name="field" type="id" />
+    <item name="page" type="id" />
+</resources>

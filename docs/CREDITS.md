@@ -1,0 +1,12 @@
+# Credits
+
+The battery board's protocol was learned from two open-source projects. SZ Scooter's own code for it was written
+from scratch.
+
+- [aiobmsble](https://github.com/patman15/aiobmsble) by Patrick Loschmidt, Apache License 2.0: both generations of
+  the ANT protocol, the login.
+- [esphome-ant-bms](https://github.com/syssi/esphome-ant-bms) by Sebastian Muszynski (syssi), Apache License 2.0: how
+  replies are framed, the settings and state codes, and captures from real boards.
+
+The typeface is [Barlow Semi Condensed](https://github.com/jpt/barlow) by Jeremy Tribby, SIL Open Font License 1.1
+([text](BARLOW-OFL.txt)).

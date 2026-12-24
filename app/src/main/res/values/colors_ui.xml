@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ground">#0A4DB3</color>
+    <color name="panel">#0B57C9</color>
+    <color name="ink">#FFFFFF</color>
+    <color name="ink2">#C9DCFF</color>
+    <color name="line">#D9FFFFFF</color>
+    <color name="warn">#FFD21F</color>
+    <color name="stop">#FF5A4D</color>
+    <color name="on_alert">#10151F</color>
+    <color name="sign_blue">#0A4DB3</color>
+</resources>

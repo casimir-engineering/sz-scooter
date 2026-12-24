@@ -1,0 +1,187 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Units -->
+    <string name="unit_km">km</string>
+    <string name="unit_m">m</string>
+    <string name="unit_kmh">km/h</string>
+    <string name="unit_wh_km">Wh/km</string>
+    <string name="unit_kw">kW</string>
+    <string name="unit_wh">Wh</string>
+    <string name="unit_ah">Ah</string>
+    <string name="unit_min">min</string>
+    <string name="unit_h">h</string>
+
+    <!-- The sign, not riding -->
+    <string name="range_before"></string>
+    <string name="range_before_about">about</string>
+    <string name="range_after">km left</string>
+    <string name="ant_shows">ANT app shows %1$s</string>
+    <string name="charging_and_ant">Charging at %1$s W. ANT app shows %2$s</string>
+    <string name="last_seen_looking">Last seen %1$s. Looking for the battery: switch the scooter on and close the ANT app.</string>
+
+    <string name="first_title">How far can you really go?</string>
+    <string name="first_body">See the charge your battery really has, what it really holds, and how many kilometres that gives you.</string>
+    <string name="first_button">Find my battery</string>
+    <string name="bt_off_title">Bluetooth is off</string>
+    <string name="bt_off_body">Your battery is read over Bluetooth.</string>
+    <string name="bt_off_button">Turn on Bluetooth</string>
+    <string name="no_nearby_title">The battery can\'t be reached</string>
+    <string name="no_nearby_body">Allow nearby devices, so the phone can read your battery.</string>
+    <string name="allow">Allow</string>
+    <string name="looking_title">Looking for your battery</string>
+    <string name="looking_body">Switch the scooter on and stay next to it. Close the ANT app: the battery only talks to one app at a time.</string>
+    <string name="reading_title">Reading your battery</string>
+    <string name="password_title">Your battery has a password</string>
+    <string name="password_body">It is the one set in the ANT app.</string>
+    <string name="password_button">Enter the password</string>
+    <string name="choose_another">Choose another battery</string>
+
+    <!-- Problems the battery reports -->
+    <string name="cut_off">The battery has cut off</string>
+    <string name="cut_off_short">Battery cut off</string>
+    <string name="cut_low">It is empty. Charge it before riding on.</string>
+    <string name="cut_high">It is too full. Stop charging and ride a little.</string>
+    <string name="cut_current">Too much power at once. Wait a moment, then go gently.</string>
+    <string name="cut_hot">It is too hot. Let it cool down before riding on.</string>
+    <string name="cut_cold">It is too cold. Let it warm up indoors.</string>
+    <string name="cut_short_circuit">It reports a short circuit. Don\'t ride or charge, have it checked.</string>
+    <string name="cut_off_switched">It is switched off in the ANT app. Switch it on there.</string>
+    <string name="cut_uneven">Its cells are too uneven. Charge it fully and leave it on the charger.</string>
+    <string name="cut_other">Open the ANT app to see why.</string>
+    <string name="warn_low">One cell is almost empty. Charge soon.</string>
+    <string name="warn_high">The battery is very full. Unplug the charger.</string>
+    <string name="warn_current">Too much power at once. Go gently.</string>
+    <string name="warn_hot">The battery is getting too hot. Go gently.</string>
+    <string name="warn_cold">The battery is too cold. Go gently.</string>
+    <string name="warn_uneven">The cells are uneven. Charge it fully and leave it on the charger.</string>
+    <string name="warn_other">The battery reports a problem. Open the ANT app to see it.</string>
+
+    <!-- Main screen -->
+    <string name="who">Who is riding?</string>
+    <string name="one_person">1 person</string>
+    <string name="two_people">2 people</string>
+    <string name="km_value">%1$s km</string>
+    <string name="start_ride">Start ride</string>
+    <string name="your_battery">Your battery</string>
+    <string name="label_says">%1$s Ah on the label</string>
+    <string name="learning">Still learning. Ride from nearly full to under a third once, and this number settles.</string>
+    <string name="full_charge">A full charge takes you</string>
+    <string name="weakest_cell">Weakest cell</string>
+    <string name="weakest_value">No. %1$d, %2$s V low</string>
+    <string name="temperature">Temperature</string>
+    <string name="celsius">%1$s °C</string>
+    <string name="rides">Rides</string>
+    <string name="today">Today, %1$s</string>
+    <string name="yesterday">Yesterday, %1$s</string>
+    <string name="wh_km_value">%1$s Wh/km</string>
+    <string name="climb_value">%1$s m climbed</string>
+
+    <!-- Riding -->
+    <string name="stat_now">Now</string>
+    <string name="stat_average">Average</string>
+    <string name="stat_power">Power</string>
+    <string name="stat_distance">Distance</string>
+    <string name="stat_time">Time</string>
+    <string name="stat_climbed">Climbed</string>
+    <string name="float_button">Float</string>
+    <string name="end_ride">End ride</string>
+    <string name="end_ride_sure">End ride?</string>
+    <string name="ride_too_short">Too short to keep</string>
+    <string name="gps_searching">Looking for satellites</string>
+    <string name="gps_off">Location is off. Tap to turn it on</string>
+    <string name="gps_denied">No speed without location. Tap to allow it</string>
+    <string name="lost_since">Battery out of reach, last seen %1$s</string>
+    <string name="lost">Battery out of reach</string>
+    <string name="ride_bt_off">Bluetooth is off. Tap to turn it on</string>
+    <string name="ride_password">Your battery has a password. Tap to enter it</string>
+
+    <!-- Battery page -->
+    <string name="capacity_first">For now this is the label\'s number.</string>
+    <string name="capacity_between">Between %1$s and %2$s Ah so far.</string>
+    <string name="capacity_low">Your battery really holds %1$s of what its label promises.</string>
+    <string name="capacity_full">Your battery holds what its label promises.</string>
+    <string name="capacity_no_label">Fill in the number on the label below to compare.</string>
+    <string name="cells">Cells</string>
+    <string name="cells_even">All cells are close together, as they should be.</string>
+    <string name="cells_weak">Cell %1$d runs down first, %2$s V under the others. When it is empty, the whole battery is.</string>
+    <string name="cells_bad">Cell %1$d is far behind, %2$s V under the others. It ends every ride early: have it looked at.</string>
+    <string name="temp_battery">Battery</string>
+    <string name="temp_electronics">Electronics</string>
+    <string name="health">Health</string>
+    <string name="health_good">Pulling away hard costs it only %1$s V. It is in good shape.</string>
+    <string name="health_fair">Pulling away hard costs it %1$s V. Normal for a battery that has been used a while.</string>
+    <string name="health_poor">Pulling away hard costs it %1$s V. That is a lot: it can cut off early on a climb when it is low.</string>
+    <string name="resistance">Resistance</string>
+    <string name="milliohm">%1$s mΩ</string>
+    <string name="full_charges">Since you have this app</string>
+    <plurals name="charges">
+        <item quantity="one">%1$s full charge</item>
+        <item quantity="other">%1$s full charges</item>
+    </plurals>
+    <string name="on_label">On the label</string>
+    <string name="save">Save</string>
+    <string name="this_battery">This battery</string>
+    <string name="battery_name">Name</string>
+    <string name="password">Password</string>
+    <string name="forget">Forget this battery</string>
+    <string name="forget_sure">Forget it?</string>
+    <string name="back">Back</string>
+
+    <!-- Choosing the battery -->
+    <string name="choose_title">Which battery is yours?</string>
+    <string name="choose_hint">Switch the scooter on and stay next to it. Close the ANT app: the battery only talks to one app at a time.</string>
+    <string name="choose_empty">Nothing found yet</string>
+    <string name="choose_others">Other devices nearby</string>
+    <string name="unnamed">No name</string>
+    <string name="signal_near">Right here</string>
+    <string name="signal_mid">Close by</string>
+    <string name="signal_far">Far away</string>
+
+    <!-- One ride -->
+    <string name="profile_hint">Yellow is where it used the most.</string>
+    <string name="moving">Riding time</string>
+    <string name="avg_speed">Average speed</string>
+    <string name="top_speed">Top speed</string>
+    <string name="consumption">Consumption</string>
+    <string name="energy">From the battery</string>
+    <string name="who_rode">Who rode</string>
+    <string name="battery_used">Battery</string>
+    <string name="from_to">%1$s → %2$s</string>
+    <string name="delete_ride">Delete ride</string>
+    <plurals name="rides_deleted">
+        <item quantity="one">Ride deleted</item>
+        <item quantity="other">%1$d rides deleted</item>
+    </plurals>
+    <string name="undo">Undo</string>
+
+    <!-- Asking for permissions, one at a time -->
+    <string name="step_nearby_title">Let the phone find your battery</string>
+    <string name="step_nearby_body">Android asks whether the app may connect to nearby devices. Your battery is one.</string>
+    <string name="step_location_title">Speed and climbs come from GPS</string>
+    <string name="step_location_body">Allow precise location while using the app. Your rides are not sent to anyone.</string>
+    <string name="step_location_precise">An approximate location can\'t show your speed. Choose “Precise” this time.</string>
+    <string name="step_notify_title">Keep the ride going in your pocket</string>
+    <string name="step_notify_body">A quiet notification shows that the ride is being recorded while you use other apps.</string>
+    <string name="step_continue">Continue</string>
+    <string name="step_not_now">Not now</string>
+    <string name="step_blocked_nearby">Android no longer asks. In the settings, open Permissions, then allow “Nearby devices”.</string>
+    <string name="step_blocked_location">Android no longer asks. In the settings, open Permissions, then allow “Location” with “Use precise location”.</string>
+    <string name="open_settings">Open settings</string>
+
+    <!-- Recording and export -->
+    <string name="record_everything">Record everything</string>
+    <string name="record_everything_hint">Keeps the motion, GPS and battery data of each ride for you to export.</string>
+    <string name="rec">Rec</string>
+    <string name="record_full">Full recording</string>
+    <string name="record_yes">Yes</string>
+    <string name="record_no">No</string>
+    <string name="recordings_take">Full recordings take up %1$s on this phone.</string>
+    <string name="export_ride">Export this ride</string>
+    <string name="export_all">Export all data</string>
+    <string name="export_report">Export a report</string>
+    <string name="report_hint">Still nothing? A report helps to find out why.</string>
+    <string name="exporting">Exporting %1$s</string>
+    <string name="exported">Exported</string>
+    <string name="share">Share</string>
+    <string name="export_failed">The export didn\'t finish. Free up some space or save it in another place, then try again.</string>
+</resources>

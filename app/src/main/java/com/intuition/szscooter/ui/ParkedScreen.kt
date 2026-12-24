@@ -1,0 +1,303 @@
+package com.intuition.szscooter.ui
+
+import android.graphics.Insets
+import android.graphics.Rect
+import android.os.Parcelable
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.BaseAdapter
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ListView
+import com.intuition.szscooter.LinkState
+import com.intuition.szscooter.LiveState
+import com.intuition.szscooter.R
+import com.intuition.szscooter.core.RideSummary
+
+/** The main screen when no ride is running. */
+class ParkedScreen(host: Host) : Screen(host) {
+    // ---------- The sign: numbers, or words when there are none ----------
+    private val readout = ParkedReadout(look)
+    private val quiet = look.text(17f, look.medium, look.ink2)
+    private val alertTitle = look.text(20f, look.semibold, look.onAlert)
+    private val alertText = look.text(16f, look.medium, look.onAlert)
+    private val alert = look.column().apply {
+        setPadding(look.dp(14), look.dp(10), look.dp(14), look.dp(11))
+        add(alertTitle); add(alertText, top = look.dp(2))
+    }
+    // One for each face of the sign; only one of them is ever on screen.
+    private val reportUnderNumbers = ExportButton(host, Exports.REPORT, R.string.export_report, quiet = true)
+    private val reportUnderWords = look.column().apply {
+        add(look.text(17f, look.medium, look.ink2).apply { setText(R.string.report_hint) })
+        add(ExportButton(host, Exports.REPORT, R.string.export_report, quiet = true), top = look.dp(4))
+    }
+    /** The battery usually answers within seconds; only after that is something wrong. */
+    private var late = false
+    private var waiting = false
+    private val lateNow = Runnable { late = true; show(host.controller.live) }
+    private val numbers = look.column().apply {
+        add(readout, height = 0, weight = 1f)
+        add(quiet, top = look.dp(10)); add(alert, top = look.dp(6))
+        add(reportUnderNumbers)
+    }
+
+    private val wordsTitle = look.text(32f, look.bold)
+    private val wordsBody = look.text(18f, look.medium, look.ink2)
+    private var wordsAction: () -> Unit = {}
+    private val wordsButton = look.button(R.string.first_button) { wordsAction() }
+    private val figure = ImageView(look.context).apply {
+        setImageResource(R.drawable.ic_step_battery); setColorFilter(look.ink)
+        scaleType = ImageView.ScaleType.FIT_START
+        translationX = -look.dp(20f) // the drawing has room at its side
+    }
+    private val words = look.column().apply {
+        gravity = Gravity.CENTER_VERTICAL
+        add(figure, height = look.dp(104))
+        add(wordsTitle, top = look.dp(28)); add(wordsBody, top = look.dp(12)); add(wordsButton, top = look.dp(24))
+        add(reportUnderWords, top = look.dp(20))
+    }
+    private val sign = SignFrame(look).apply {
+        setPadding(look.dp(22), look.dp(22), look.dp(22), look.dp(20))
+        addView(numbers, -1, -1); addView(words, -1, -1)
+    }
+
+    // ---------- Below the sign ----------
+    private val one = PeopleButton(look, 1).apply { setOnClickListener { host.controller.setPeople(1); show(host.controller.live) } }
+    private val two = PeopleButton(look, 2).apply { setOnClickListener { host.controller.setPeople(2); show(host.controller.live) } }
+    private val start = look.button(R.string.start_ride) { host.beginRide() }.apply { textSize = 22f; minHeight = look.dp(68) }
+    private val record = RecordRow(look) { host.controller.recordEverything = it; show(host.controller.live) }
+    private val rideBlock = look.column().apply {
+        add(heading(R.string.who), top = look.dp(26))
+        add(look.row().apply {
+            add(one, width = 0, weight = 1f, height = -1); add(two, width = 0, weight = 1f, height = -1, start = look.dp(12))
+        }, top = look.dp(12))
+        add(start, top = look.dp(14))
+        add(record, top = look.dp(8))
+    }
+
+    private val capacity = look.text(44f, look.bold)
+    private val capacityUnit = look.text(20f, look.medium, look.ink2).apply { setText(R.string.unit_ah) }
+    private val label = look.text(17f, look.medium, look.ink2).apply { gravity = Gravity.END }
+    private val learning = look.text(16f, look.medium, look.ink2).apply { setText(R.string.learning) }
+    private val fullRange = FactRow(look, look.str(R.string.full_charge), null)
+    private val weakest = FactRow(look, look.str(R.string.weakest_cell), null)
+    private val temperature = FactRow(look, look.str(R.string.temperature), null)
+    private val batteryBlock = look.column().apply {
+        background = look.pressable(null, look.ink, 14f)
+        isFocusable = true
+        accessibilityDelegate = AsButton
+        setOnClickListener { host.open("battery") }
+        add(look.row().apply {
+            add(heading(R.string.your_battery), width = 0, weight = 1f)
+            add(chevron(look), width = look.dp(24), height = look.dp(24))
+        }, top = look.dp(12))
+        add(look.row().apply {
+            isBaselineAligned = true; gravity = Gravity.BOTTOM
+            add(capacity, width = -2); add(capacityUnit, width = -2, start = look.dp(5))
+            add(label, width = 0, weight = 1f, start = look.dp(12))
+        }, top = look.dp(8))
+        add(learning, top = look.dp(6))
+        add(fullRange, top = look.dp(14)); add(weakest); add(temperature)
+    }
+    private val ridesHeading = heading(R.string.rides)
+
+    private fun heading(id: Int) = look.text(20f, look.semibold).apply { setText(id); isAccessibilityHeading = true }
+
+    private val header = look.column().apply {
+        add(sign, top = look.dp(8), height = look.dp(380))
+        add(rideBlock)
+        add(batteryBlock, top = look.dp(20))
+        add(ridesHeading, top = look.dp(26))
+        setPadding(0, 0, 0, look.dp(8))
+    }
+
+    private val space = look.text(16f, look.medium, look.ink2)
+    private val exportAll = look.column().apply {
+        add(look.rule(), height = look.dp(1))
+        add(ExportButton(host, Exports.ALL, R.string.export_all), top = look.dp(20))
+        add(space, top = look.dp(10))
+    }
+
+    private var rides: List<RideSummary> = emptyList()
+    private val adapter = object : BaseAdapter() {
+        override fun getCount() = rides.size
+        override fun getItem(i: Int) = rides[i]
+        override fun getItemId(i: Int) = rides[i].startMs
+        override fun hasStableIds() = true
+        override fun getView(i: Int, old: View?, parent: ViewGroup): View =
+            ((old as? RideRow) ?: RideRow(look, fmt)).apply { set(rides[i]) }
+    }
+
+    private val list = ListView(look.context).apply {
+        id = R.id.rides
+        divider = null
+        selector = look.pressable(null, look.ink, 14f)
+        isVerticalScrollBarEnabled = false
+        clipToPadding = false
+        overScrollMode = View.OVER_SCROLL_NEVER
+        addHeaderView(header, null, false)
+        addFooterView(look.column().apply { add(exportAll) }, null, false)
+        adapter = this@ParkedScreen.adapter
+        setOnItemClickListener { _, _, _, id -> if (id > 0) host.open("ride:$id") }
+    }
+    private val frame = object : android.widget.FrameLayout(look.context) {
+        override fun onMeasure(w: Int, h: Int) {
+            val width = View.MeasureSpec.getSize(w) - paddingLeft - paddingRight
+            val side = maxOf(look.dp(20), (width - look.dp(600)) / 2)
+            if (list.paddingLeft != side) list.setPadding(side, 0, side, list.paddingBottom)
+            val tall = (View.MeasureSpec.getSize(h) * 0.47f).toInt().coerceIn(look.dp(330), look.dp(440))
+            // Before there is a battery the sign is the whole screen.
+            val alone = rideBlock.visibility == View.GONE && rides.isEmpty()
+            sign.minimumHeight = if (alone) View.MeasureSpec.getSize(h) - paddingTop - list.paddingBottom - look.dp(16)
+                                 else (tall * (0.7f + 0.3f * look.textScale)).toInt()
+            words.minimumHeight = sign.minimumHeight - sign.paddingTop - sign.paddingBottom
+            sign.layoutParams.height = if (words.visibility == View.VISIBLE) -2 else sign.minimumHeight
+            super.onMeasure(w, h)
+        }
+    }.apply { addView(list, -1, -1) }
+    override val view: View get() = frame
+
+    override fun insets(bars: Insets, keyboard: Int) {
+        frame.setPadding(bars.left, bars.top, bars.right, 0)
+        list.setPadding(list.paddingLeft, 0, list.paddingRight, bars.bottom + look.dp(20))
+    }
+
+    var scroll: Parcelable?
+        get() = list.onSaveInstanceState()
+        set(value) { if (value != null) list.onRestoreInstanceState(value) }
+
+    fun loadRides() {
+        rides = host.controller.rides().filter { it.startMs !in host.hiddenRides }
+        ridesHeading.show(rides.isNotEmpty()); exportAll.show(rides.isNotEmpty())
+        val bytes = host.controller.recordingsBytes()
+        space.show(bytes > 0)
+        if (bytes > 0) space.put(look.str(R.string.recordings_take, android.text.format.Formatter.formatShortFileSize(look.context, bytes)))
+        adapter.notifyDataSetChanged()
+    }
+
+    override fun start() = loadRides()
+    override fun stop() { list.removeCallbacks(lateNow); waiting = false }
+
+    /** Offers the report once the battery has kept the rider waiting. */
+    private fun watchWait(noAnswer: Boolean) {
+        if (noAnswer != waiting) {
+            waiting = noAnswer
+            list.removeCallbacks(lateNow)
+            if (noAnswer) list.postDelayed(lateNow, 15_000) else late = false
+        }
+        val offer = noAnswer && (late || Exports.state(Exports.REPORT) != null)
+        reportUnderNumbers.show(offer); reportUnderWords.show(offer)
+    }
+
+    override fun floatFrom(out: Rect) = if (numbers.visibility == View.VISIBLE) floatSource(readout, readout.focusY, out) else null
+
+    override fun show(s: LiveState) {
+        val battery = s.engine.battery
+        val sample = s.engine.sample
+        val looking = s.link == LinkState.SEARCHING || s.link == LinkState.CONNECTING
+        val withNumbers = battery != null && (s.link == LinkState.CONNECTED || looking)
+        numbers.show(withNumbers); words.show(!withNumbers)
+        if (withNumbers) {
+            readout.set(Reading(look, fmt, s))
+            showLine(s, looking)
+        } else when (s.link) {
+            LinkState.NONE_CHOSEN -> say(R.string.first_title, R.string.first_body, R.string.first_button) { host.findBattery() }
+            LinkState.BLUETOOTH_OFF -> say(R.string.bt_off_title, R.string.bt_off_body, R.string.bt_off_button) { host.turnOnBluetooth() }
+            LinkState.NO_PERMISSION -> say(R.string.no_nearby_title, R.string.no_nearby_body, R.string.allow) { host.allow("nearby") }
+            LinkState.SEARCHING, LinkState.CONNECTING ->
+                say(R.string.looking_title, R.string.looking_body, R.string.choose_another, Look.Kind.PLAIN) { host.findBattery() }
+            LinkState.NEEDS_PASSWORD -> say(R.string.password_title, R.string.password_body, R.string.password_button) { host.open("password") }
+            LinkState.CONNECTED -> say(R.string.reading_title, 0, 0) {}
+        }
+
+        watchWait(looking || s.link == LinkState.CONNECTED && battery == null)
+        record.set(host.controller.recordEverything)
+        figure.show(s.link == LinkState.NONE_CHOSEN)
+        rideBlock.show(s.link != LinkState.NONE_CHOSEN)
+        val by = s.engine.rangeByPeople
+        one.set(s.engine.people != 2, by?.getOrNull(0)?.let { look.str(R.string.km_value, fmt.range(it.km)) })
+        two.set(s.engine.people == 2, by?.getOrNull(1)?.let { look.str(R.string.km_value, fmt.range(it.km)) })
+
+        batteryBlock.show(battery != null)
+        if (battery == null) return
+        capacity.put(fmt.one(battery.capacityAh))
+        label.show(battery.nominalAh != null)
+        battery.nominalAh?.let { label.put(look.str(R.string.label_says, fmt.ah(it))) }
+        learning.show(battery.learned < 0.8f)
+        fullRange.show(s.engine.fullRangeKm != null)
+        s.engine.fullRangeKm?.let { fullRange.value.put(look.str(R.string.km_value, fmt.range(it))) }
+        weakest.value.put(look.str(R.string.weakest_value, battery.weakestCell + 1, fmt.fixed(kotlin.math.abs(battery.weakestCellLagV), 3)))
+        val hottest = sample?.temperaturesC?.maxOrNull()
+        temperature.show(hottest != null)
+        hottest?.let { temperature.value.put(look.str(R.string.celsius, fmt.whole(it))) }
+    }
+
+    private fun showLine(s: LiveState, looking: Boolean) {
+        val sample = s.engine.sample
+        val cut = !looking && Words.hasCutOff(sample)
+        val problem = sample?.problem.takeIf { !looking }
+        alert.show(cut || problem != null)
+        quiet.show(!cut && problem == null)
+        if (cut || problem != null) {
+            alert.background = look.shape(14f, if (cut) look.stop else look.warn)
+            alertTitle.show(cut)
+            alertTitle.setText(R.string.cut_off)
+            alertText.setText(if (cut) Words.cutReason(problem) else Words.warning(problem!!))
+            return
+        }
+        val ant = sample?.let { fmt.percent(it.bmsPercent.toFloat()) }
+        quiet.put(when {
+            looking && sample != null -> look.str(R.string.last_seen_looking, fmt.clock(sample.timeMs))
+            looking -> look.str(R.string.looking_body)
+            sample == null -> ""
+            sample.charging && sample.currentA < 0 -> {
+                val watts = fmt.whole(-sample.currentA * sample.packV)
+                look.str(R.string.charging_and_ant, watts, ant!!)
+            }
+            else -> look.str(R.string.ant_shows, ant!!)
+        })
+    }
+
+    private var said = 0
+    private fun say(title: Int, body: Int, button: Int, kind: Look.Kind = Look.Kind.MAIN, action: () -> Unit) {
+        wordsAction = action
+        if (said == title) return
+        said = title
+        wordsTitle.setText(title)
+        wordsBody.show(body != 0); if (body != 0) wordsBody.setText(body)
+        wordsButton.show(button != 0)
+        if (button != 0) { wordsButton.setText(button); look.dress(wordsButton, kind) }
+    }
+}
+
+/** One finished ride in the list. */
+class RideRow(private val look: Look, private val fmt: Fmt) : LinearLayout(look.context) {
+    private val whenText = look.text(18f, look.semibold)
+    private val details = look.text(16f, look.medium, look.ink2)
+    private val km = look.text(26f, look.bold)
+    private val unit = look.text(15f, look.medium, look.ink2).apply { setText(R.string.unit_km) }
+
+    init {
+        orientation = VERTICAL
+        add(look.rule(), height = look.dp(1))
+        add(look.row().apply {
+            setPadding(0, look.dp(12), 0, look.dp(12))
+            minimumHeight = look.dp(68)
+            add(look.column().apply { add(whenText); add(details, top = look.dp(4)) }, width = 0, weight = 1f)
+            add(LinearLayout(look.context).apply {
+                add(km, width = -2); add(unit, width = -2, start = look.dp(4))
+            }, width = -2, start = look.dp(12))
+        })
+    }
+
+    fun set(r: RideSummary) {
+        whenText.put(fmt.moment(r.startMs))
+        details.put(listOfNotNull(
+            look.str(if (r.people == 2) R.string.two_people else R.string.one_person),
+            r.whPerKm?.let { look.str(R.string.wh_km_value, fmt.one(it)) },
+            look.str(R.string.climb_value, fmt.whole(r.climbM)),
+        ).joinToString("  ·  "))
+        km.put(fmt.one(r.km))
+    }
+}

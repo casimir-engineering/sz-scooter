@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ride_channel">Rides</string>
+    <string name="ride_km">%1$.1f km</string>
+    <string name="ride_notice">Ride in progress · %1$s</string>
+    <string name="ride_notice_battery">Ride in progress · %1$s · %2$d %%</string>
+    <string name="ride_floating">Showing your speed and battery</string>
+    <string name="ride_end">End ride</string>
+    <string name="ride_exporting">Saving your file</string>
+    <string name="ride_paused">Your ride is paused</string>
+    <string name="ride_paused_hint">The phone stopped the app. Tap to go on recording.</string>
+</resources>

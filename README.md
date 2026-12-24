@@ -1,0 +1,76 @@
+# SZ Scooter
+
+Shows how far your electric scooter can really go. SZ Scooter reads your ANT battery over Bluetooth, follows your
+speed and the hills by GPS, and works out the real charge, the real capacity and the kilometres left, with one or two
+people aboard. It keeps showing them in a small window over your map or music.
+
+<a href="https://github.com/casimir-engineering/sz-scooter/releases/latest/download/SZScooter.apk"><img src="https://img.shields.io/badge/Download%20for-Android-2ea44f?style=for-the-badge&logo=android&logoColor=white" alt="Download for Android" height="46"></a>
+
+Android 12 or later, for batteries that work with the ANT app
+
+<p>
+<img src="docs/screenshots/ride.png" width="24%" alt="Riding: speed, charge and kilometres left">
+<img src="docs/screenshots/float.png" width="24%" alt="The small window over the home screen">
+<img src="docs/screenshots/start.png" width="24%" alt="Before a ride: choose one or two people">
+<img src="docs/screenshots/summary.png" width="24%" alt="After a ride: hills, consumption and distance">
+</p>
+
+> This is an early version. It has been tried with simulated batteries and with messages captured from real ones, not
+> yet on the road. Until it has proved itself on your scooter, don't count on its last kilometres.
+
+## Install
+
+1. Open this page on your phone and tap **Download for Android**.
+2. Open `SZScooter.apk` when it finishes. If Android asks, allow your browser to install apps, then tap **Install**.
+3. Close the ANT app, stand next to the scooter with it switched on, and open SZ Scooter. The battery only talks to
+   one app at a time.
+
+## Riding
+
+Choose **1 person** or **2 people** and tap **Start ride**, or just ride off: it starts by itself. The big number is
+your speed by GPS. Leave the app and the small window takes over; tap **Float** to get it at any time.
+
+The ride goes on with the screen off. If the battery drops out or the phone stops the app, the ride picks up where it
+was.
+
+## Why its percentage differs from the ANT app's
+
+The ANT app counts from the capacity written in the battery's settings, which is often more than the battery holds.
+SZ Scooter compares what goes out with how the voltage behaves, and learns the capacity from that. The first minutes
+are a rough estimate, and the light part of the bar shows how rough. It settles after one ride from nearly full to
+under a third.
+
+The kilometres left come from what your own rides used, uphill and downhill, alone and with a passenger.
+
+## Your data
+
+Everything stays on your phone: the app has no access to the internet.
+
+Turn on **Record everything** to keep the full data of your rides: motion (accelerometer, gyroscope, magnetometer),
+GPS, air pressure and every message from the battery, about 5 MB an hour. **Export this ride** and **Export all data**
+save a zip with tables you can open in any spreadsheet. A `README.txt` inside explains each one, and `read_motion.py`
+unpacks the motion data.
+
+## Safe for the battery
+
+SZ Scooter only reads. It never changes a setting on the battery.
+
+If it can't connect to yours, tap **Export a report** and attach the file to an
+[issue](https://github.com/casimir-engineering/sz-scooter/issues). It holds your phone's model, what the connection
+did and what was learned about the battery, but no ride and no place.
+
+## Building
+
+JDK 17 and the Android SDK, then `./gradlew :app:assembleDebug`.
+
+- `core`: battery, consumption, altitude and ride maths, and the ANT protocol. Plain Kotlin.
+- `app`: Bluetooth, GPS, recording, screens and the small window.
+- `tools/sim`: two pretend batteries to try the app without a scooter. `ant_ble.py` is a real Bluetooth device on the
+  Android emulator's radio; `ant_sim.py` works over the network with the debug build.
+
+[AGENTS.md](AGENTS.md) has the rules for working on it, [docs/DESIGN.md](docs/DESIGN.md) the look.
+
+## License
+
+[GPL-3.0](LICENSE). The battery protocol was learned from two open-source projects, and the typeface is Barlow: see
+[docs/CREDITS.md](docs/CREDITS.md).
