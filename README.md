@@ -38,6 +38,8 @@ The app remembers where you left the scooter, also when you forgot to end the ri
 came by. **Directions** opens the spot in the map app you like: Amap, Baidu Maps, Google Maps, Waze, Organic Maps and
 others. Each finished ride has its own map; yellow is where it used the most.
 
+In English, places in China carry both names, such as 石厦村 (Shixia Village). Tap a name to copy it.
+
 ## Updates
 
 From version 0.3 on, the app downloads new versions by itself on Wi-Fi and tells you when one is ready. You decide when

@@ -9,7 +9,7 @@ floating window over other apps (picture-in-picture).
 
 - `core/.../Api.kt` and `app/.../Contract.kt` are the contract between the parts.
 - Never write anything to the battery board. Only the read requests and the password login are allowed.
-- The network is for the map (OpenFreeMap, `ui/RoadMap.kt`) and updates (`update/`) only. Nothing about a ride, a place
+- The network is for the map (OpenFreeMap, `ui/RoadMap.kt` and `PlaceFinder.kt`) and updates (`update/`) only. Nothing about a ride, a place
   or the battery is ever sent. No Google Play services: `LocationManager`, framework picture-in-picture,
   `android.bluetooth`. Plain Kotlin and Views, no Compose, no new dependencies.
 - No unit tests or suites. Check changes by running the app against a pretend battery (below).

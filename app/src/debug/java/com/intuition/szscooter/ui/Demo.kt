@@ -85,7 +85,7 @@ private class FakeController(val name: String, private val app: android.content.
         fun alt(m: Float) = 34f + 22f * sin(m / 900f) + 31f * sin(m / 2300f + 1f) + 3f * sin(m / 170f)
         val slope = (alt(x) - alt(x - 50)) / 50
         TracePoint(x, alt(x), (29f + slope * 520f).coerceIn(-15f, 130f), 32f,
-            22.5726 + 0.012 * sin(x / 1900.0) + 0.004 * sin(x / 610.0), 88.3639 + 0.014 * sin(x / 2700.0 + 1) + 0.003 * sin(x / 450.0))
+            22.5410 + 0.012 * sin(x / 1900.0) + 0.004 * sin(x / 610.0), 114.0550 + 0.014 * sin(x / 2700.0 + 1) + 0.003 * sin(x / 450.0))
     }
 
     private fun begin(meters: Float) {

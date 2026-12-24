@@ -39,6 +39,9 @@ interface Host {
     /** Asks where to save, then exports there. [key] is one of [Exports]. */
     fun export(key: String)
     fun share(file: android.net.Uri)
+    fun copy(text: String)
+    /** Shows [text] for a moment, with a button to copy it. */
+    fun offerCopy(text: String)
     /** Shows the way there in a map app, letting the rider pick one if there are several. */
     fun directions(to: com.intuition.szscooter.Place)
     fun scanner(): BmsScanner
@@ -137,6 +140,45 @@ class FactRow(private val look: Look, label: String, onClick: (() -> Unit)?) : L
             row.setOnClickListener { onClick() }
         }
         add(row)
+    }
+}
+
+/** Where something is, in words. A tap copies them. */
+class PlaceLine(private val host: Host, size: Float) : LinearLayout(host.look.context) {
+    private val look = host.look
+    private val text = look.text(size, look.semibold)
+    private val mark = ImageView(look.context).apply {
+        setImageResource(R.drawable.ic_copy); setColorFilter(look.ink2); contentDescription = look.str(R.string.copy)
+    }
+    private val again = Runnable { mark.setImageResource(R.drawable.ic_copy) }
+    private var asked: com.intuition.szscooter.Place? = null
+
+    init {
+        orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        minimumHeight = look.dp(56)
+        background = look.pressable(null, look.ink, 14f)
+        isFocusable = true
+        accessibilityDelegate = AsButton
+        add(text, width = 0, weight = 1f)
+        add(mark, width = look.dp(24), height = look.dp(24), start = look.dp(12))
+        setOnClickListener {
+            host.copy(text.text.toString())
+            mark.setImageResource(R.drawable.ic_done)
+            mark.removeCallbacks(again); mark.postDelayed(again, 2000)
+        }
+        show(false)
+    }
+
+    fun set(place: com.intuition.szscooter.Place) {
+        if (place == asked && visibility == View.VISIBLE) return
+        if (place != asked) show(false)
+        asked = place
+        com.intuition.szscooter.PlaceFinder(look.context).find(place) { found ->
+            if (asked != place) return@find
+            val names = com.intuition.szscooter.Names(look.context)
+            text.put(found.joinToString(if (names.chinese) "，" else ", ", transform = names::both))
+            show(true)
+        }
     }
 }
 

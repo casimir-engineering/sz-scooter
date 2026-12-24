@@ -32,11 +32,13 @@ class Directions(private val context: Context) {
         val lat = n(to.lat); val lon = n(to.lon)
         val lat2 = n(shifted.first); val lon2 = n(shifted.second)
         val found = LinkedHashMap<String, MapApp>()
+        val names = Names(context)
         fun offer(id: String, link: String) {
             if (id in found || id == context.packageName) return
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(link)).setPackage(id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             val target = manager.resolveActivity(intent, 0)?.activityInfo ?: return
-            found[id] = MapApp(id, target.applicationInfo.loadLabel(manager), target.applicationInfo.loadIcon(manager), intent, id in MAPS)
+            val own = target.applicationInfo.loadLabel(manager).toString()
+            found[id] = MapApp(id, ENGLISH[id]?.takeIf { it != own && !own.contains(it) }?.let { names.both(Name(own, it)) } ?: names.both(own), target.applicationInfo.loadIcon(manager), intent, id in MAPS)
         }
         offer(AMAP, "amapuri://route/plan/?sourceApplication=szscooter&dlat=$lat&dlon=$lon&dname=$name&dev=1&t=${if (onFoot) 2 else 0}")
         offer(BAIDU, "baidumap://map/direction?destination=name:$name%7Clatlng:$lat,$lon&coord_type=wgs84" +
@@ -67,6 +69,8 @@ class Directions(private val context: Context) {
         const val TENCENT = "com.tencent.map"
         const val GOOGLE = "com.google.android.apps.maps"
         const val WAZE = "com.waze"
+        /** For the apps that call themselves by their Chinese name only. */
+        private val ENGLISH = mapOf(BAIDU to "Baidu Maps", TENCENT to "Tencent Maps")
         private val MAPS = setOf(AMAP, BAIDU, TENCENT, GOOGLE, WAZE, "app.organicmaps", "net.osmand", "net.osmand.plus", "com.mapswithme.maps.pro",
             "app.comaps.google", "app.comaps.fdroid", "com.huawei.maps.app", "com.here.app.maps", "com.sygic.aura", "com.generalmagic.magicearth",
             "com.citymapper.app.release", "de.komoot.android", "com.tomtom.gplay.navapp", "ru.yandex.yandexmaps", "ru.yandex.yandexnavi",

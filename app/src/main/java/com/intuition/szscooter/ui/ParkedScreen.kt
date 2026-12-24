@@ -83,10 +83,11 @@ class ParkedScreen(host: Host) : Screen(host) {
     private var map: RoadMap? = null
     private var parking: Place? = null
     private var running = false
+    private val parkedPlace = PlaceLine(host, 18f)
     private val parkedAt = look.text(17f, look.medium, look.ink2)
     private val parkingBlock = look.column().apply {
         add(heading(R.string.parked_title))
-        add(parkedAt, top = look.dp(5))
+        add(parkedPlace, top = look.dp(2)); add(parkedAt, top = look.dp(2))
         add(look.button(R.string.directions, Look.Kind.PLAIN) { parking?.let(host::directions) }, top = look.dp(14))
         show(false)
     }
@@ -209,10 +210,11 @@ class ParkedScreen(host: Host) : Screen(host) {
             it.isFocusable = true
             it.accessibilityDelegate = AsButton
             it.setOnClickListener { host.open("map") }
-            parkingBlock.addView(it, 2, LinearLayout.LayoutParams(-1, look.dp(220)).apply { topMargin = look.dp(12) })
+            parkingBlock.addView(it, 3, LinearLayout.LayoutParams(-1, look.dp(220)).apply { topMargin = look.dp(12) })
             if (running) it.start()
         }
         val road = roadTo(at, host)?.trace.orEmpty()
+        parkedPlace.set(at)
         map.set(road, at)
         map.lookAt(road.map { it.lat to it.lon } + (at.lat to at.lon))
         showParking()

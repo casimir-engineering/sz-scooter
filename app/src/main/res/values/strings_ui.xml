@@ -194,6 +194,8 @@
     <string name="last_ride">Last ride</string>
     <string name="directions">Directions</string>
     <string name="no_map_app">There is no map app on this phone. Install one, such as Amap or Google Maps, then come back.</string>
+    <string name="copy">Copy</string>
+    <string name="copied">Copied</string>
     <string name="other_apps">Other apps that take an address</string>
     <string name="away_here">Right here</string>
     <string name="away_m">%1$s m away</string>

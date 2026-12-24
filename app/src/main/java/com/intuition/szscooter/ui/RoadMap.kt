@@ -11,6 +11,8 @@ import android.net.Uri
 import android.view.Gravity
 import android.view.MotionEvent
 import android.widget.FrameLayout
+import com.intuition.szscooter.Name
+import com.intuition.szscooter.Names
 import com.intuition.szscooter.Place
 import com.intuition.szscooter.R
 import com.intuition.szscooter.core.TracePoint
@@ -22,7 +24,11 @@ import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
+import org.json.JSONObject
+import org.maplibre.android.style.expressions.Expression
+import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.android.style.sources.VectorSource
 import java.util.Locale
 import kotlin.math.max
 
@@ -40,6 +46,9 @@ class RoadMap(private val look: Look, private val still: Boolean) : FrameLayout(
     private var here: Place? = null
     private var aim: (() -> Unit)? = null
     private var started = false
+    private val names = Names(look.context)
+    private val mapStyle = MapStyle(look)
+    private val spelled = HashMap<String, String>()
     private val offline = look.text(15f, look.medium, look.ink).apply {
         setText(R.string.map_offline)
         background = look.shape(10f, look.panel)
@@ -68,17 +77,47 @@ class RoadMap(private val look: Look, private val still: Boolean) : FrameLayout(
         offline.show(false)
         if (still) for (i in 0 until childCount) getChildAt(i).importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         if (still) { outlineProvider = Rounded(look.dp(14f)); clipToOutline = true; foreground = look.shape(14f, null, look.line) }
+        view.addOnDidBecomeIdleListener { spellNames() }
         view.getMapAsync { m ->
             map = m
             m.uiSettings.setAllGesturesEnabled(!still)
             m.uiSettings.isRotateGesturesEnabled = false
             m.uiSettings.isTiltGesturesEnabled = false
-            m.setStyle(Style.Builder().fromJson(MapStyle(look).json())) { s ->
+            if (!still) m.addOnMapClickListener { at -> tapped(m, at); true }
+            m.setStyle(Style.Builder().fromJson(mapStyle.json())) { s ->
                 s.addImage("parking", sign())
                 style = s
                 draw(); aim?.invoke()
             }
         }
+    }
+
+    /** Someone tapped the name of a street or a place. */
+    var onName: (String) -> Unit = {}
+
+    private fun tapped(m: MapLibreMap, at: LatLng) {
+        val p = m.projection.toScreenLocation(at)
+        val finger = look.dp(18f)
+        val hit = m.queryRenderedFeatures(RectF(p.x - finger, p.y - finger, p.x + finger, p.y + finger), *MapStyle.NAMED).firstOrNull() ?: return
+        fun word(key: String) = if (hit.hasNonNullValueForProperty(key)) hit.getStringProperty(key) else null
+        val local = word("name:nonlatin") ?: word("name") ?: return
+        onName(names.both(Name(local, word("name:en") ?: word("name:latin") ?: Names.spell(local))))
+    }
+
+    /** Smaller places often have only their Chinese name on the map: those get their English one here. */
+    private fun spellNames() {
+        val m = map ?: return
+        val center = m.cameraPosition.target ?: return
+        // The same signs sound different in Japan and Korea.
+        if (names.chinese || center.longitude !in 73.0..135.0 || center.latitude !in 18.0..54.0 || center.longitude > 124.5 && center.latitude < 39) return
+        val earth = style?.getSourceAs<VectorSource>("earth") ?: return
+        val more = earth.querySourceFeatures(arrayOf("place", "transportation_name", "poi"), UNSPELLED)
+            .mapNotNullTo(HashSet()) { it.getStringProperty("name:nonlatin") } - spelled.keys
+        if (more.isEmpty()) return
+        if (spelled.size + more.size > 3000) spelled.clear()
+        for (name in more) spelled[name] = Names.spell(name) ?: name
+        val known = spelled.filter { it.key != it.value }
+        for (id in MapStyle.NAMED) style?.getLayer(id)?.setProperties(PropertyFactory.textField(Expression.Converter.convert(mapStyle.words(id, known))))
     }
 
     /** A picture of the map lets every touch through to what it lies in. */
@@ -181,11 +220,16 @@ class RoadMap(private val look: Look, private val still: Boolean) : FrameLayout(
         override fun getOutline(view: android.view.View, outline: android.graphics.Outline) = outline.setRoundRect(0, 0, view.width, view.height, radius)
     }
 
-    private companion object { const val NOTHING = """{"type":"FeatureCollection","features":[]}""" }
+    private companion object {
+        val UNSPELLED: Expression = Expression.Converter.convert("""["all",["has","name:nonlatin"],["!",["has","name:latin"]]]""")
+        const val NOTHING = """{"type":"FeatureCollection","features":[]}"""
+    }
 }
 
 /** Streets, water and names in the sign's colours; follows day and night with it. */
 private class MapStyle(private val look: Look) {
+    companion object { val NAMED = arrayOf("street-name", "stop-name", "quarter", "town", "city", "country") }
+
     private val night = look.context.resources.configuration.uiMode and 0x30 == 0x20
     private fun pick(day: String, night: String) = if (this.night) night else day
     private val land = pick("#0A4DB3", "#07122A")
@@ -199,11 +243,15 @@ private class MapStyle(private val look: Look) {
     private val name = pick("#FFFFFF", "#C7D6F2")
     private val name2 = pick("#D6E5FF", "#8FA6CC")
 
-    private val words = if (look.context.resources.configuration.locales[0].language == "zh")
-        """["coalesce",["get","name:zh-Hans"],["get","name:zh"],["get","name"]]"""
-    else """["case",["all",["has","name:nonlatin"],["has","name:latin"]],["concat",["get","name:latin"],"\n",["get","name:nonlatin"]],["coalesce",["get","name:en"],["get","name:latin"],["get","name"]]]"""
-    private val oneLine = if (look.context.resources.configuration.locales[0].language == "zh") words
-    else """["case",["all",["has","name:nonlatin"],["has","name:latin"]],["concat",["get","name:latin"]," ",["get","name:nonlatin"]],["coalesce",["get","name:latin"],["get","name"]]]"""
+    /** The local name with the English one in brackets. [spelled] has the English for names the map has none for. */
+    fun words(layer: String, spelled: Map<String, String> = emptyMap()): String {
+        if (Names(look.context).chinese) return """["coalesce",["get","name:zh-Hans"],["get","name:zh"],["get","name"]]"""
+        val gap = if (layer == "street-name") " " else "\n"
+        val more = if (spelled.isEmpty()) "" else spelled.entries.joinToString(",", """["has","name:nonlatin"],["match",["to-string",["get","name:nonlatin"]],""",
+            ""","",["get","name:nonlatin"],["get","name:nonlatin"]],""") { (local, english) -> JSONObject.quote(local) + "," + JSONObject.quote("$local$gap($english)") }
+        return """["case",["all",["has","name:nonlatin"],["has","name:latin"]],["concat",["get","name:nonlatin"],${JSONObject.quote("$gap(")},["get","name:latin"],")"],""" +
+            more + """["coalesce",["get","name:en"],["get","name:latin"],["get","name"]]]"""
+    }
 
     private fun fill(id: String, layer: String, color: String, filter: String = "", min: Int = 0) =
         """{"id":"$id","type":"fill","source":"earth","source-layer":"$layer","minzoom":$min${part("filter", filter)},"paint":{"fill-color":"$color"}}"""
@@ -217,7 +265,7 @@ private class MapStyle(private val look: Look) {
 
     private fun place(id: String, classes: String, size: String, color: String, font: String, min: Int, max: Int) =
         """{"id":"$id","type":"symbol","source":"earth","source-layer":"place","minzoom":$min,"maxzoom":$max,"filter":["in",["get","class"],["literal",[$classes]]],""" +
-            """"layout":{"text-field":$words,"text-font":["Noto Sans $font"],"text-size":["interpolate",["linear"],["zoom"],$size],"text-max-width":9},""" +
+            """"layout":{"text-field":${words(id)},"text-font":["Noto Sans $font"],"text-size":["interpolate",["linear"],["zoom"],$size],"text-max-width":9},""" +
             """"paint":{"text-color":"$color","text-halo-color":"$land","text-halo-width":1.4}}"""
 
     private fun own(id: String) = """"$id":{"type":"geojson","data":{"type":"FeatureCollection","features":[]}}"""
@@ -240,8 +288,8 @@ private class MapStyle(private val look: Look) {
             road("street", """"secondary","tertiary"""", street, "10,0.7,14,2.6,16,6,19,24", 10),
             road("main", """"primary","trunk"""", main, "8,0.8,13,2.6,16,8,19,30", 8),
             road("motorway", """"motorway"""", main, "6,0.8,13,3.2,16,9,19,32", 6),
-            """{"id":"street-name","type":"symbol","source":"earth","source-layer":"transportation_name","minzoom":14,"layout":{"symbol-placement":"line","symbol-spacing":320,"text-field":$oneLine,"text-font":["Noto Sans Regular"],"text-size":["interpolate",["linear"],["zoom"],14,12,18,15]},"paint":{"text-color":"$name2","text-halo-color":"$land","text-halo-width":1.4}}""",
-            """{"id":"stop-name","type":"symbol","source":"earth","source-layer":"poi","minzoom":14,"filter":["any",["==",["get","class"],"railway"],["<=",["get","rank"],["step",["zoom"],4,16,12,17,40]]],"layout":{"text-field":$words,"text-font":["Noto Sans Regular"],"text-size":12,"text-max-width":8},"paint":{"text-color":"$name2","text-halo-color":"$land","text-halo-width":1.4}}""",
+            """{"id":"street-name","type":"symbol","source":"earth","source-layer":"transportation_name","minzoom":14,"layout":{"symbol-placement":"line","symbol-spacing":320,"text-field":${words("street-name")},"text-font":["Noto Sans Regular"],"text-size":["interpolate",["linear"],["zoom"],14,12,18,15]},"paint":{"text-color":"$name2","text-halo-color":"$land","text-halo-width":1.4}}""",
+            """{"id":"stop-name","type":"symbol","source":"earth","source-layer":"poi","minzoom":14,"filter":["any",["==",["get","class"],"railway"],["<=",["get","rank"],["step",["zoom"],4,16,12,17,40]]],"layout":{"text-field":${words("stop-name")},"text-font":["Noto Sans Regular"],"text-size":12,"text-max-width":8},"paint":{"text-color":"$name2","text-halo-color":"$land","text-halo-width":1.4}}""",
             place("quarter", """"suburb","quarter","neighbourhood","village","hamlet"""", "11,12,15,15", name2, "Regular", 11, 16),
             place("town", """"town"""", "8,13,14,18", name, "Regular", 8, 15),
             place("city", """"city"""", "4,13,12,22", name, "Bold", 4, 14),

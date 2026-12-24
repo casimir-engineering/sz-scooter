@@ -181,6 +181,8 @@
     <string name="last_ride">上次骑行</string>
     <string name="directions">导航过去</string>
     <string name="no_map_app">手机上没有地图 App。请先安装一个，例如高德地图，再回到这里。</string>
+    <string name="copy">复制</string>
+    <string name="copied">已复制</string>
     <string name="other_apps">其他可接收地点的 App</string>
     <string name="away_here">就在这里</string>
     <string name="away_m">距你 %1$s 米</string>

@@ -36,6 +36,7 @@ class MapScreen(host: Host, startMs: Long?) : PageScreen(host) {
     }
 
     init {
+        map.onName = host::offerCopy
         val page = view as Column
         page.removeView(scroll)
         // Edge to edge, also on wide screens.
@@ -46,7 +47,8 @@ class MapScreen(host: Host, startMs: Long?) : PageScreen(host) {
         if (startMs == null) {
             title.setText(R.string.parked_title)
             if (parking != null) {
-                body.add(look.text(22f, look.semibold).apply { text = fmt.moment(parking.timeMs) })
+                body.add(PlaceLine(host, 20f).apply { set(parking) })
+                body.add(look.text(18f, look.medium).apply { text = fmt.moment(parking.timeMs) }, top = look.dp(2))
                 body.add(distance, top = look.dp(4))
                 body.add(look.button(R.string.directions) { host.directions(parking) }, top = look.dp(14))
             }

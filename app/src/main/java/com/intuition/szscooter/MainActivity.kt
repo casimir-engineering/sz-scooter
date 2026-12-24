@@ -321,7 +321,7 @@ class MainActivity : Activity(), Host {
     override fun endRide() {
         val ride = controller.endRide()
         parked.loadRides()
-        if (ride != null) routes.add("ride:${ride.startMs}") else say(getString(R.string.ride_too_short), 3500, null)
+        if (ride != null) routes.add("ride:${ride.startMs}") else say(getString(R.string.ride_too_short), 3500)
         render(controller.live)
     }
 
@@ -334,7 +334,7 @@ class MainActivity : Activity(), Host {
 
     private fun sayDeleted() {
         val n = Bin.rides.size
-        say(resources.getQuantityString(R.plurals.rides_deleted, n, n), Bin.left) { Bin.restore(); parked.loadRides() }
+        say(resources.getQuantityString(R.plurals.rides_deleted, n, n), Bin.left, R.string.undo) { Bin.restore(); parked.loadRides() }
     }
 
     /** Nobody walks further than this to a scooter. */
@@ -345,6 +345,13 @@ class MainActivity : Activity(), Host {
         val apps = directions.apps(to, onFoot(to))
         if (apps.size != 1 || !directions.open(apps[0])) open("directions")
     }
+
+    override fun copy(text: String) {
+        getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(null, text))
+        // Newer phones show what was copied by themselves, right where this would be.
+        if (Build.VERSION.SDK_INT < 33) say(getString(R.string.copied), 2000)
+    }
+    override fun offerCopy(text: String) = say(text, 8000, R.string.copy) { copy(text) }
 
     // ---------- Export ----------
 
@@ -390,20 +397,20 @@ class MainActivity : Activity(), Host {
         bar = null
     }
 
-    private fun say(text: String, forMs: Long, undo: (() -> Unit)?) {
+    private fun say(text: String, forMs: Long, action: Int = 0, run: () -> Unit = {}) {
         dropBar()
         val row = look.row().apply {
             background = look.shape(14f, look.ink)
             isClickable = true
-            setPadding(look.dp(18), 0, look.dp(6), 0)
+            setPadding(look.dp(18), look.dp(4), look.dp(6), look.dp(4))
             minimumHeight = look.dp(60)
-            add(look.text(18f, look.medium, look.ground).also { it.text = text }, width = 0, weight = 1f)
-            if (undo != null) add(look.text(18f, look.bold, look.ground).apply {
-                setText(R.string.undo); gravity = Gravity.CENTER
+            add(look.text(18f, look.medium, look.ground).also { it.text = text; it.setPadding(0, look.dp(8), 0, look.dp(8)) }, width = 0, weight = 1f)
+            if (action != 0) add(look.text(18f, look.bold, look.ground).apply {
+                setText(action); gravity = Gravity.CENTER
                 minHeight = look.dp(56); minWidth = look.dp(88)
                 background = look.pressable(null, look.ground)
                 accessibilityDelegate = AsButton
-                setOnClickListener { dropBar(); undo() }
+                setOnClickListener { dropBar(); run() }
             }, width = LinearLayout.LayoutParams.WRAP_CONTENT)
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
