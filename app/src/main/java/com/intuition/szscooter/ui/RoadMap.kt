@@ -195,7 +195,7 @@ class RoadMap(private val look: Look, private val still: Boolean) : FrameLayout(
     private fun road(): String {
         if (ride.size < 2) return NOTHING
         return ride.indices.drop(1).joinToString(",", """{"type":"FeatureCollection","features":[""", "]}") { i ->
-            val color = String.format(Locale.ROOT, "#%06X", CostScale.color(CostScale.shade(ride[i].whPerKm)) and 0xFFFFFF)
+            val color = String.format(Locale.ROOT, "#%06X", PowerScale.color(PowerScale.shade(ride[i].power)) and 0xFFFFFF)
             val a = ride[i - 1]; val b = ride[i]
             """{"type":"Feature","properties":{"color":"$color"},"geometry":{"type":"LineString","coordinates":[${at(a.lat, a.lon)},${at(b.lat, b.lon)}]}}"""
         }
@@ -267,7 +267,8 @@ private class MapStyle(private val look: Look) {
             """"layout":{"text-field":${words(id)},"text-font":["Noto Sans $font"],"text-size":["interpolate",["linear"],["zoom"],$size],"text-max-width":9},""" +
             """"paint":{"text-color":"$color","text-halo-color":"$land","text-halo-width":1.4}}"""
 
-    private fun own(id: String) = """"$id":{"type":"geojson","data":{"type":"FeatureCollection","features":[]}}"""
+    /** Without the tolerance of 0 the map leaves out short stretches of the ride when seen from afar. */
+    private fun own(id: String) = """"$id":{"type":"geojson","tolerance":0,"data":{"type":"FeatureCollection","features":[]}}"""
 
     private fun dot(id: String, radius: Float, fill: String, ring: String, width: Float) =
         """{"id":"$id","type":"circle","source":"$id","paint":{"circle-radius":$radius,"circle-color":"$fill","circle-stroke-color":"$ring","circle-stroke-width":$width}}"""

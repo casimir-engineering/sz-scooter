@@ -46,22 +46,30 @@ object Regen {
         val whole = ride.km * 1000.0
         val fit = if (road.last() > 0) whole / road.last() else return null
         if (fit !in 0.93..1.07) return null
-        val spacing = maxOf(25.0, whole / OpenRide.MAX_POINTS * 1.01)
+        val spacing = maxOf(10.0, whole / OpenRide.MAX_POINTS * 1.01)
         val points = ArrayList<TracePoint>()
         var seen = counters(fixes[0].timeMs)
         var there = 0.0
+        var movingWh = 0.0; var heardMs = 0L
+        var before = seen
         for (i in fixes.indices) {
             val meters = road[i] * fit
             val last = i == fixes.size - 1
-            if (i > 0 && meters < there + spacing && !(last && meters > there + 3)) continue
             val now = counters(fixes[i].timeMs)
+            val ms = if (i > 0) fixes[i].timeMs - fixes[i - 1].timeMs else 0
+            if (ms in 1..5_000 && (fixes[i].mps + fixes[i - 1].mps) / 2 > SpeedMeter.STILL_MPS) { movingWh += now.first - before.first; heardMs += ms }
+            before = now
+            val still = fixes[i].mps < SpeedMeter.STILL_MPS
+            if (i > 0 && meters < there + spacing && !((last || still) && meters > there + 3)) continue
             val cost = if (meters > there) (now.first - seen.first) / (meters - there) * 1000 else ride.trace[0].whPerKm.toDouble()
             points += TracePoint(meters.toFloat(), height(ride.trace, meters), cost.toFloat(), (fixes[i].mps * 3.6).toFloat(),
-                fixes[i].lat, fixes[i].lon, (now.second - seen.second).toFloat())
+                fixes[i].lat, fixes[i].lon, (now.second - seen.second).toFloat(),
+                if (heardMs > 0) (movingWh * 3_600_000 / heardMs).toFloat() else null, if (heardMs > 0) heardMs / 1000f else null)
             seen = now
+            movingWh = 0.0; heardMs = 0
             there = meters
         }
-        return ride.copy(trace = points, regenWh = back.last().toFloat())
+        return ride.copy(trace = points, regenWh = ride.regenWh ?: back.last().toFloat())
     }
 
     private fun height(trace: List<TracePoint>, meters: Double): Float? {

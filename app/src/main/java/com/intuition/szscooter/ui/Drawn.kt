@@ -61,14 +61,13 @@ class Stat(private val look: Look, label: Int, private val size: Float = 30f) : 
     }
 }
 
-/** The road so far as a silhouette, in the colors of [CostScale]. In detail, bars under the road show what braking put back. */
+/** The road so far as a silhouette, in the colors of [PowerScale]. In detail, bars under the road show how strongly braking charged the battery. */
 @SuppressLint("ViewConstructor")
 class ProfileView(private val look: Look, private val fmt: Fmt, private val detailed: Boolean) : View(look.context) {
-    private val steps = CostScale.SHADES
+    private val steps = PowerScale.SHADES
     private val paths = Array(steps) { Path() }
-    private val paints = Array(steps) { i -> Paint().apply { color = CostScale.color(i) } }
-    private val back = Path()
-    private val backPaint = Paint().apply { color = CostScale.REGEN }
+    private val paints = Array(steps) { i -> Paint().apply { color = PowerScale.color(i) } }
+    private val back = Array(steps) { Path() }
     private val basePaint = Paint().apply { color = look.line }
     private val text = look.paint(look.medium, look.dp(14f * look.textScale), look.ink2)
     private var trace: List<TracePoint> = emptyList()
@@ -86,11 +85,11 @@ class ProfileView(private val look: Look, private val fmt: Fmt, private val deta
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) = build()
 
     private val textRoom get() = if (detailed) text.textSize * 1.5f else 0f
-    private val backRoom get() = if (detailed && trace.any { (it.regenWh ?: 0f) > 0 }) look.dp(28f) else 0f
+    private val backRoom get() = if (detailed && trace.any { it.regenPower > 0 }) look.dp(40f) else 0f
     private val ground get() = height - textRoom - backRoom
 
     private fun build() {
-        paths.forEach { it.rewind() }; back.rewind()
+        paths.forEach { it.rewind() }; back.forEach { it.rewind() }
         highText = ""
         if (trace.isEmpty() || width == 0) return
         val top = textRoom
@@ -111,15 +110,14 @@ class ProfileView(private val look: Look, private val fmt: Fmt, private val deta
         for (i in trace.indices) {
             val x1 = trace[i].meters / total * width
             val y1 = y(alt[i])
-            paths[CostScale.shade(trace[i].whPerKm)].run {
+            paths[PowerScale.shade(trace[i].power)].run {
                 // Half a pixel of overlap hides the seam between two slices.
                 moveTo(x0, bottom); lineTo(x0, y0); lineTo(x1 + 0.6f, y1); lineTo(x1 + 0.6f, bottom); close()
             }
-            val meters = trace[i].meters - if (i > 0) trace[i - 1].meters else 0f
-            val gave = (trace[i].regenWh ?: 0f) / meters.coerceAtLeast(1f) * 1000
-            if (detailed && gave > 0.5f) {
-                val deep = (gave / -CostScale.LOW).coerceAtMost(1f) * (backRoom - look.dp(4f))
-                back.addRect(x0, ground + look.dp(2f), x1 + 0.6f, ground + look.dp(2f) + deep, Path.Direction.CW)
+            val gave = trace[i].regenPower
+            if (detailed && gave > 5) {
+                val deep = max(1 - 2 * PowerScale.at(-gave), 0.06f) * (backRoom - look.dp(4f))
+                back[PowerScale.shade(-gave)].addRect(x0, ground + look.dp(2f), x1 + 0.6f, ground + look.dp(2f) + deep, Path.Direction.CW)
             }
             x0 = x1; y0 = y1
         }
@@ -134,7 +132,7 @@ class ProfileView(private val look: Look, private val fmt: Fmt, private val deta
 
     override fun onDraw(canvas: Canvas) {
         for (i in 0 until steps) if (!paths[i].isEmpty) canvas.drawPath(paths[i], paints[i])
-        canvas.drawPath(back, backPaint)
+        for (i in 0 until steps) if (!back[i].isEmpty) canvas.drawPath(back[i], paints[i])
         val bottom = ground
         canvas.drawRect(0f, bottom - look.dp(1.5f), width.toFloat(), bottom, basePaint)
         if (!detailed || trace.isEmpty()) return

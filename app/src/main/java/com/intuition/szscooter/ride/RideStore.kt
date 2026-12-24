@@ -162,7 +162,7 @@ internal class RideStore(private val context: Context) {
     private fun pack(trace: List<TracePoint>): ByteArray {
         val bytes = ByteArrayOutputStream()
         DataOutputStream(DeflaterOutputStream(bytes)).use { out ->
-            out.writeByte(2)
+            out.writeByte(3)
             out.writeInt(trace.size)
             for (p in trace) {
                 out.writeFloat(p.meters)
@@ -172,6 +172,8 @@ internal class RideStore(private val context: Context) {
                 out.writeInt((p.lat * 1e7).roundToInt())
                 out.writeInt((p.lon * 1e7).roundToInt())
                 out.writeFloat(p.regenWh ?: Float.NaN)
+                out.writeFloat(p.watts ?: Float.NaN)
+                out.writeFloat(p.seconds ?: Float.NaN)
             }
         }
         return bytes.toByteArray()
@@ -181,7 +183,7 @@ internal class RideStore(private val context: Context) {
         if (blob == null) return emptyList()
         return DataInputStream(InflaterInputStream(ByteArrayInputStream(blob)).buffered()).use { input ->
             val version = input.readByte().toInt()
-            if (version !in 1..2) return emptyList()
+            if (version !in 1..3) return emptyList()
             List(input.readInt()) {
                 TracePoint(
                     meters = input.readFloat(),
@@ -190,7 +192,9 @@ internal class RideStore(private val context: Context) {
                     speedKmh = input.readFloat(),
                     lat = input.readInt() / 1e7,
                     lon = input.readInt() / 1e7,
-                    regenWh = if (version == 1) null else input.readFloat().takeUnless { it.isNaN() },
+                    regenWh = if (version < 2) null else input.readFloat().takeUnless { it.isNaN() },
+                    watts = if (version < 3) null else input.readFloat().takeUnless { it.isNaN() },
+                    seconds = if (version < 3) null else input.readFloat().takeUnless { it.isNaN() },
                 )
             }
         }

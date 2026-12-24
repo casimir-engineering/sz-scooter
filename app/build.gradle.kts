@@ -12,8 +12,8 @@ android {
         applicationId = "com.intuition.szscooter"
         minSdk = 31
         targetSdk = 35
-        versionCode = (testBuild ?: "5").toInt()
-        versionName = if (testBuild == null) "0.4" else "0.4.$testBuild"
+        versionCode = (testBuild ?: "6").toInt()
+        versionName = if (testBuild == null) "0.5" else "0.5.$testBuild"
         // 64 and 32 bit phones; the emulators here are 64 bit ARM too.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         buildConfigField("String", "UPDATE_BASE", "\"${testBase ?: "https://github.com/casimir-engineering/sz-scooter/releases/latest/download/"}\"")

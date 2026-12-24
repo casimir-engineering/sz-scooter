@@ -29,10 +29,10 @@ internal class RideSettings(context: Context) {
         get() = prefs.getBoolean("record_everything", false)
         set(value) = prefs.edit { putBoolean("record_everything", value) }
 
-    /** Rides kept before regen was counted have been gone through. */
-    var regenCounted: Boolean
-        get() = prefs.getBoolean("regenCounted", false)
-        set(value) = prefs.edit { putBoolean("regenCounted", value) }
+    /** Rides kept before the power of each stretch was have been gone through. */
+    var powerKept: Boolean
+        get() = prefs.getBoolean("powerKept", false)
+        set(value) = prefs.edit { putBoolean("powerKept", value) }
 
     var parking: Place?
         get() = prefs.getString("parking", null)?.split(',')?.let { p ->

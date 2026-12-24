@@ -121,7 +121,7 @@ internal class Exporter(
     private fun track(ride: RideSummary, out: OutputStream) {
         val times = recordings.trackTimes(ride.startMs)
         val csv = Csv()
-        out.line("time_ms,distance_m,latitude_deg,longitude_deg,altitude_m,speed_km_h,wh_per_km,regen_wh")
+        out.line("time_ms,distance_m,latitude_deg,longitude_deg,altitude_m,speed_km_h,wh_per_km,regen_wh,power_w,moving_s")
         var at = 0
         for (p in ride.trace) {
             while (at + 1 < times.size && times[at + 1].first <= p.meters) at++
@@ -133,7 +133,7 @@ internal class Exporter(
                     a.second + ((b.second - a.second) * ((p.meters - a.first) / (b.first - a.first))).toLong()
                 else -> null
             }
-            csv.add(time).add(p.meters, 0).add(p.lat, 6).add(p.lon, 6).add(p.altitudeM, 1).add(p.speedKmh, 1).add(p.whPerKm, 1).add(p.regenWh, 3)
+            csv.add(time).add(p.meters, 0).add(p.lat, 6).add(p.lon, 6).add(p.altitudeM, 1).add(p.speedKmh, 1).add(p.whPerKm, 1).add(p.regenWh, 3).add(p.watts, 0).add(p.seconds, 1)
             out.line(csv.take())
         }
     }

@@ -8,9 +8,11 @@ read_motion.py       turns motion.bin into tables (Python 3): python3 read_motio
 Each ride has a folder named by the phone's local time at its start.
 
 Always there:
-track.csv            the road: a point about every 25 m, farther apart on long rides.
+track.csv            the road: a point about every 10 m, farther apart on long rides.
                      wh_per_km is what the stretch up to the point took, below 0 where braking gave more
-                     back than it took. regen_wh is what braking put back on it (empty: not known)
+                     back than it took. regen_wh is what braking put back on it (empty: not known).
+                     power_w is the battery's mean power over the stretch, below 0 when it was charged, and
+                     moving_s the seconds of riding it is taken over
 
 Only for rides recorded with "everything" on:
 gps.csv              every position from the satellites, about one a second

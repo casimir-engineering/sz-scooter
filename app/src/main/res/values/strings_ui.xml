@@ -138,11 +138,11 @@
     <string name="signal_far">Far away</string>
 
     <!-- One ride -->
-    <string name="profile_green">Green is where braking charged the battery.</string>
-    <string name="profile_regen">Green is where braking charged the battery. The bars under the road show how much.</string>
+    <string name="profile_green">Colors show the battery\'s power. Green to light blue is where braking charged it.</string>
+    <string name="profile_regen">Colors show the battery\'s power. Green to light blue is where braking charged it, and the bars under the road show how strongly.</string>
     <string name="regained">Regained by braking</string>
     <string name="regained_share">Share regained</string>
-    <string name="scale_spoken">Colors from green, below 0 Wh/km, through white at 0, yellow at 40 and orange at 80, to red at 120 and more</string>
+    <string name="scale_spoken">Colors for the battery\'s power: light blue for 1.6 kW and more of charging by braking, through green to white at 0, yellow at 1 kW, orange at 2 kW, red at 4 kW and more</string>
     <string name="moving">Riding time</string>
     <string name="avg_speed">Average speed</string>
     <string name="top_speed">Top speed</string>

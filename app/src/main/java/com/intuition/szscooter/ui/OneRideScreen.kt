@@ -16,7 +16,7 @@ class OneRideScreen(host: Host, private val startMs: Long) : PageScreen(host) {
                 profile.set(ride.trace)
                 body.add(profile, height = look.dp(230f * (0.8f + 0.2f * look.textScale)).toInt())
                 body.add(ScaleView(look, fmt), top = look.dp(16))
-                val gave = ride.trace.any { (it.regenWh ?: 0f) > 0 }
+                val gave = ride.trace.any { it.regenPower > 0 }
                 body.add(look.text(16f, look.medium, look.ink2).apply { setText(if (gave) R.string.profile_regen else R.string.profile_green) }, top = look.dp(8))
                 map = RoadMap(look, still = true).apply {
                     contentDescription = look.str(R.string.map_open)

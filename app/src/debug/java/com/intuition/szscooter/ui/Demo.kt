@@ -81,13 +81,13 @@ private class FakeController(val name: String, private val app: android.content.
         tick()
     }
 
-    private fun trace(meters: Float) = (1..(meters / 25).toInt().coerceIn(2, 1000)).map { i ->
-        val x = i * maxOf(25f, meters / 1000)
+    private fun trace(meters: Float) = (1..(meters / 10).toInt().coerceIn(2, 2000)).map { i ->
+        val x = i * maxOf(10f, meters / 2000)
         fun alt(m: Float) = 34f + 22f * sin(m / 900f) + 31f * sin(m / 2300f + 1f) + 3f * sin(m / 170f)
-        val slope = (alt(x) - alt(x - 25)) / 25
+        val slope = (alt(x) - alt(x - 10)) / 10
         TracePoint(x, alt(x), (34f + slope * 620f + 26f * sin(x / 61f)), 32f,
             22.5410 + 0.012 * sin(x / 1900.0) + 0.004 * sin(x / 610.0), 114.0550 + 0.014 * sin(x / 2700.0 + 1) + 0.003 * sin(x / 450.0),
-            ((-slope * 620f - 12f - 26f * sin(x / 61f)).coerceAtLeast(0f) * .025f))
+            ((-slope * 620f - 12f - 26f * sin(x / 61f)).coerceAtLeast(0f) * .010f), (34f + slope * 620f + 26f * sin(x / 61f)) * 32f, 1.1f)
     }
 
     private fun begin(meters: Float) {

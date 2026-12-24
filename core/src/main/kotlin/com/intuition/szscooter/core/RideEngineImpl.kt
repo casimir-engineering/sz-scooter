@@ -168,7 +168,7 @@ class RideEngineImpl(saved: String?) : RideEngine {
         }
         spentWh += wh
         paidRoad += meters
-        ride?.let { it.wh += wh; it.ah += ah; it.paidMeters += meters; it.regen += back }
+        ride?.let { it.wh += wh; it.ah += ah; it.paidMeters += meters; it.regen += back; if (meters > 0 || speed > 0) it.drew(wh, gapMs) }
         val last = window.lastOrNull()
         if (last == null || paidRoad - last[0] >= 20) {
             window.addLast(doubleArrayOf(paidRoad, spentWh))

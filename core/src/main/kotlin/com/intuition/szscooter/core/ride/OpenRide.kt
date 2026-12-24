@@ -21,7 +21,7 @@ internal class OpenRide(val startMs: Long) {
     private val metersWith = DoubleArray(2)
 
     private val trace = ArrayList<TracePoint>()
-    private var spacing = 25.0
+    private var spacing = 10.0
     private var nextPoint = 0.0
     // The trace as given out and as saved; both are only rebuilt when a point is added or the trace is thinned.
     private var shared: List<TracePoint>? = null
@@ -37,6 +37,12 @@ internal class OpenRide(val startMs: Long) {
     private var whThere = 0.0
     private var paidThere = 0.0
     private var regenThere = 0.0
+    // Energy and time of the moving scooter since the last point; standing at a light says nothing about the road.
+    private var movingWh = 0.0
+    private var heardMs = 0.0
+
+    /** The battery was heard over [ms] in which the scooter moved. */
+    fun drew(wh: Double, ms: Long) { movingWh += wh; heardMs += ms }
 
     fun mark() { mark = totals(); regenAtMark = regen }
 
@@ -45,7 +51,7 @@ internal class OpenRide(val startMs: Long) {
         val m = mark ?: return
         setTotals(m)
         regen = regenAtMark
-        whThere = wh; paidThere = paidMeters; regenThere = regen
+        whThere = wh; paidThere = paidMeters; regenThere = regen; movingWh = 0.0; heardMs = 0.0
         if (trace.none { it.meters > meters + 1 }) return
         val kept = trace.filter { it.meters <= meters + 1 }
         trace.clear()
@@ -79,7 +85,11 @@ internal class OpenRide(val startMs: Long) {
 
     /** [usual] stands in for stretches where the battery was not heard. */
     fun trace(altitude: Float?, usual: Float?, kmh: Float, lat: Double, lon: Double) {
-        if (meters < nextPoint) return
+        val since = meters - (trace.lastOrNull()?.meters ?: 0f)
+        // Braking to a stop is a stretch of its own, or pulling away would hide it.
+        if (meters < nextPoint && !(kmh == 0f && since > 3)) return
+        // The battery answers about once a second: wait for its word.
+        if (heardMs == 0.0 && trace.isNotEmpty() && since < 2.5 * spacing) return
         nextPoint = meters + spacing
         put(altitude, usual, kmh, lat, lon)
         if (trace.size >= MAX_POINTS) thin()
@@ -90,8 +100,9 @@ internal class OpenRide(val startMs: Long) {
         val stretch = meters - (trace.lastOrNull()?.meters ?: 0f)
         val heard = paid > 3 && paid > stretch / 2
         val cost = if (heard) ((wh - whThere) / paid * 1000).toFloat() else trace.lastOrNull()?.whPerKm ?: usual ?: 0f
-        add(TracePoint(meters.toFloat(), altitude, cost, kmh, lat, lon, if (heard) (regen - regenThere).toFloat() else null))
-        whThere = wh; paidThere = paidMeters; regenThere = regen
+        add(TracePoint(meters.toFloat(), altitude, cost, kmh, lat, lon, if (heard) (regen - regenThere).toFloat() else null,
+            if (heardMs > 0) (movingWh * 3_600_000 / heardMs).toFloat() else null, if (heardMs > 0) (heardMs / 1000).toFloat() else null))
+        whThere = wh; paidThere = paidMeters; regenThere = regen; movingWh = 0.0; heardMs = 0.0
     }
 
     /** The road goes on to where the ride ended, not to the last full stretch. */
@@ -110,7 +121,9 @@ internal class OpenRide(val startMs: Long) {
             .append(',').append(RideJson.number(p.speedKmh.toDouble(), 1))
             .append(',').append(RideJson.number(p.lat, 6))
             .append(',').append(RideJson.number(p.lon, 6))
-            .append(',').append(RideJson.number(p.regenWh?.toDouble(), 3)).append(']')
+            .append(',').append(RideJson.number(p.regenWh?.toDouble(), 3))
+            .append(',').append(RideJson.number(p.watts?.toDouble(), 0))
+            .append(',').append(RideJson.number(p.seconds?.toDouble(), 1)).append(']')
     }
 
     private fun thin() {
@@ -123,9 +136,17 @@ internal class OpenRide(val startMs: Long) {
             val a = old[i - 1]
             val b = old[i]
             add(b.copy(whPerKm = (a.whPerKm + b.whPerKm) / 2, speedKmh = (a.speedKmh + b.speedKmh) / 2,
-                regenWh = if (a.regenWh == null && b.regenWh == null) null else (a.regenWh ?: 0f) + (b.regenWh ?: 0f)))
+                regenWh = if (a.regenWh == null && b.regenWh == null) null else (a.regenWh ?: 0f) + (b.regenWh ?: 0f),
+                watts = joined(a, b), seconds = if (a.seconds == null) b.seconds else a.seconds + (b.seconds ?: 0f)))
         }
         nextPoint = trace.last().meters + spacing
+    }
+
+    private fun joined(a: TracePoint, b: TracePoint): Float? {
+        val wa = a.watts ?: return b.watts
+        val wb = b.watts ?: return wa
+        val sa = a.seconds ?: 0f; val sb = b.seconds ?: 0f
+        return if (sa + sb > 0) (wa * sa + wb * sb) / (sa + sb) else (wa + wb) / 2
     }
 
     private fun points() = shared ?: trace.toList().also { shared = it }
@@ -155,13 +176,13 @@ internal class OpenRide(val startMs: Long) {
             append(",\"percent\":").append(RideJson.number(startPercent?.toDouble(), 2))
             append(",\"totals\":[").append(totals.joinToString(",") { RideJson.number(it, 4) })
             mark?.let { m -> append("],\"mark\":[").append(m.joinToString(",") { RideJson.number(it, 4) }) }
-            append("],\"regen\":[").append(listOf(regen, regenAtMark, whThere, paidThere, regenThere).joinToString(",") { RideJson.number(it, 4) })
+            append("],\"regen\":[").append(listOf(regen, regenAtMark, whThere, paidThere, regenThere, movingWh, heardMs).joinToString(",") { RideJson.number(it, 4) })
             append("],\"trace\":[").append(traceJson).append("]}")
         }
     }
 
     companion object {
-        const val MAX_POINTS = 1000
+        const val MAX_POINTS = 2000
 
         fun restore(saved: Any?): OpenRide? {
             val o = saved as? Map<*, *> ?: return null
@@ -172,17 +193,18 @@ internal class OpenRide(val startMs: Long) {
             ride.setTotals(t)
             ride.mark = o["mark"].nums(10)
             ride.spacing = t[10]; ride.nextPoint = t[11]
-            o["regen"].nums(5)?.let { r ->
+            (o["regen"].nums(7) ?: o["regen"].nums(5))?.let { r ->
                 ride.regen = r[0]; ride.regenAtMark = r[1]; ride.whThere = r[2]; ride.paidThere = r[3]; ride.regenThere = r[4]
+                if (r.size == 7) { ride.movingWh = r[5]; ride.heardMs = r[6] }
             } ?: run { ride.whThere = ride.wh; ride.paidThere = ride.paidMeters }
             ride.startPercent = o["percent"].num()?.toFloat()
             (o["trace"] as? List<*>)?.forEach { row ->
                 val p = row as? List<*> ?: return@forEach
-                if (p.size !in 6..7) return@forEach
+                if (p.size !in 6..9) return@forEach
                 ride.add(TracePoint(
                     p[0].num()?.toFloat() ?: return@forEach, p[1].num()?.toFloat(), p[2].num()?.toFloat() ?: 0f,
                     p[3].num()?.toFloat() ?: 0f, p[4].num() ?: return@forEach, p[5].num() ?: return@forEach,
-                    p.getOrNull(6).num()?.toFloat(),
+                    p.getOrNull(6).num()?.toFloat(), p.getOrNull(7).num()?.toFloat(), p.getOrNull(8).num()?.toFloat(),
                 ))
             }
             return ride

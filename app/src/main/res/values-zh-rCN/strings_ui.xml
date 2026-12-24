@@ -129,11 +129,11 @@
     <string name="signal_mid">在附近</string>
     <string name="signal_far">比较远</string>
 
-    <string name="profile_green">绿色是刹车给电池充电的路段。</string>
-    <string name="profile_regen">绿色是刹车给电池充电的路段，路面下方的绿条表示充回多少。</string>
+    <string name="profile_green">颜色表示电池功率。绿色到浅蓝色是刹车给电池充电的路段。</string>
+    <string name="profile_regen">颜色表示电池功率。绿色到浅蓝色是刹车给电池充电的路段，路面下方的色条表示充电强度。</string>
     <string name="regained">刹车回收</string>
     <string name="regained_share">回收占比</string>
-    <string name="scale_spoken">颜色含义：低于 0 Wh/km 为绿色，0 为白色，40 为黄色，80 为橙色，120 及以上为红色</string>
+    <string name="scale_spoken">颜色表示电池功率：浅蓝色为刹车充电 1.6 kW 及以上，经绿色到 0 的白色，1 kW 为黄色，2 kW 为橙色，4 kW 及以上为红色</string>
     <string name="moving">骑行时间</string>
     <string name="avg_speed">平均速度</string>
     <string name="top_speed">最高速度</string>

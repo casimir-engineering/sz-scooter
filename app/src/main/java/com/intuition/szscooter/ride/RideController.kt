@@ -431,17 +431,17 @@ class RideController(context: Context) : Controller {
         updateRecording()
     }
 
-    /** Rides from before regen was counted get theirs from their full recording, once. */
-    private fun countOldRegen() {
-        if (settings.regenCounted) return
-        val old = store.rides().filter { it.regenWh == null && recordings.has(it.startMs) }.map { it.startMs }
+    /** Rides from before the power of each stretch was kept are drawn again from their full recording, once. */
+    private fun redrawOldRides() {
+        if (settings.powerKept) return
+        val old = store.rides().filter { recordings.has(it.startMs) }.map { it.startMs }
         exportWorker.execute {
             for (startMs in old) {
-                val ride = try { store.ride(startMs)?.let { recordings.regen(it) } } catch (e: Exception) { Log.w(TAG, "No regen for an old ride", e); null }
+                val ride = try { store.ride(startMs)?.takeIf { r -> r.trace.none { it.watts != null } }?.let(recordings::redrawn) } catch (e: Exception) { Log.w(TAG, "Could not draw an old ride again", e); null }
                 // Deleted meanwhile, it must not come back.
                 if (ride != null) main.post { if (store.rides().any { it.startMs == startMs }) { store.add(ride); changed() } }
             }
-            main.post { settings.regenCounted = true }
+            main.post { settings.powerKept = true }
         }
     }
 
@@ -663,7 +663,7 @@ class RideController(context: Context) : Controller {
         note("started, ${Recorder.phone(this.context)}")
         (this.context as? Application)?.registerActivityLifecycleCallbacks(Screens())
         resumeUnfinishedRide()
-        countOldRegen()
+        redrawOldRides()
     }
 
     private companion object {

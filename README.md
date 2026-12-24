@@ -36,8 +36,8 @@ was.
 
 The app remembers where you left the scooter, also when you forgot to end the ride. The map shows it with the road you
 came by. **Directions** opens the spot in the map app you like: Amap, Baidu Maps, Google Maps, Waze, Organic Maps and
-others. Each finished ride has its own map; its colors give the Wh/km of every stretch on a fixed scale,
-and green is where braking charged the battery.
+others. Each finished ride has its own map; its colors give the battery's power on every stretch on a fixed scale
+in kW, and green to light blue is where braking charged the battery.
 
 In English, places in China carry both names, such as 石厦村 (Shixia Village). Tap a name to copy it.
 

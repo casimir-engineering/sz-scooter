@@ -93,7 +93,7 @@ internal class Recordings(private val context: Context) {
     // ---------- A ride drawn again ----------
 
     /** Not on the main thread. The ride with its regen, or null when the recording cannot tell. */
-    fun regen(ride: RideSummary): RideSummary? {
+    fun redrawn(ride: RideSummary): RideSummary? {
         val fixes = ArrayList<Regen.Fix>(); val power = ArrayList<Regen.Power>()
         rows(ride.startMs, Stream.GPS, "time_ms", "latitude_deg", "longitude_deg", "speed_m_s") { v ->
             fixes += Regen.Fix(v[0]?.toLongOrNull() ?: return@rows, v[1]?.toDoubleOrNull() ?: return@rows, v[2]?.toDoubleOrNull() ?: return@rows,

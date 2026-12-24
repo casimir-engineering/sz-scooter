@@ -49,7 +49,7 @@ rider. The words about the map data stay on it: its licence asks for them.
 
 Screen stays on. Speed huge (about 190 sp) in the middle of the sign, "km/h". Under it battery % and range side by
 side at about 56 sp with the battery bar. Then the ride strip: the altitude profile of the ride as a filled
-silhouette, coloured by Wh/km on a scale that is the same for every ride (`CostScale`: green below 0, white at 0, yellow 40, orange 80, red 120 and more; its legend is always near), green bars under the road for what braking put back, with the climbed metres; then a row: Wh/km
+silhouette, coloured by the battery's power on a scale that is the same for every ride (`PowerScale`, in kW: light blue −1.6, green −0.4, white 0, yellow 1, orange 2, red 4 and more; its legend is always near), bars under the road for how strongly braking charged, with the climbed metres; then a row: Wh/km
 now, ride average, power kW, distance, time. A small 1/2 people switch, a "Float" button and "End ride" (asks once
 with the same button turning into "End ride?" for 3 s, no dialog). In landscape the sign goes left, the rest right.
 

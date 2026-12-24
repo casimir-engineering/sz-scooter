@@ -101,7 +101,7 @@ data class RangeEstimate(
     val whPerKm: Float,
 )
 
-/** One point of the ride's trace, about every 25 m; farther apart on long rides. */
+/** One point of the ride's trace, about every 10 m and wherever the scooter stopped; farther apart on long rides. */
 data class TracePoint(
     val meters: Float,
     val altitudeM: Float?,
@@ -112,7 +112,19 @@ data class TracePoint(
     val lon: Double,
     /** What braking put back into the battery on that stretch; null when unknown, as in rides from before it was counted. */
     val regenWh: Float? = null,
-)
+    /** The battery's mean power while the scooter moved over that stretch, below 0 when it was charged; null when unknown. */
+    val watts: Float? = null,
+    /** How long the scooter moved over that stretch with the battery heard. */
+    val seconds: Float? = null,
+) {
+    /** [watts], or for rides kept without it, what the consumption and the speed there make of it. */
+    val power: Float get() = watts ?: (whPerKm * speedKmh)
+    /** Mean power put back over the stretch. */
+    val regenPower: Float get() {
+        val back = regenWh ?: return 0f
+        return if (seconds != null && seconds > 0) back * 3600 / seconds else 0f
+    }
+}
 
 data class RideProgress(
     val startMs: Long,
