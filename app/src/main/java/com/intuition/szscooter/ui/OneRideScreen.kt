@@ -38,6 +38,13 @@ class OneRideScreen(host: Host, private val startMs: Long) : PageScreen(host) {
                     add(Triple(R.string.regained, fmt.one(back), look.str(R.string.unit_wh)))
                     add(Triple(R.string.regained_share, if (out > 0) fmt.one(100 * back / out) else Reading.DASH, "%"))
                 }
+                val most = ride.maxWatts; val back = ride.maxRegenWatts
+                if (most != null && back != null) {
+                    fun power(label: Int, w: Float) = if (w < 999.5f) Triple(label, fmt.whole(w), look.str(R.string.unit_w))
+                        else Triple(label, fmt.fixed(w / 1000, 1), look.str(R.string.unit_kw))
+                    add(power(R.string.max_power, most))
+                    add(power(R.string.max_regen, back))
+                }
                 add(Triple(R.string.moving, moving.first, moving.second))
                 add(Triple(R.string.stat_climbed, fmt.whole(ride.climbM), look.str(R.string.unit_m)))
                 add(Triple(R.string.avg_speed, fmt.whole(ride.avgKmh), kmh))

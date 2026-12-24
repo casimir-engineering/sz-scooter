@@ -66,6 +66,8 @@ internal class RideStore(private val context: Context) {
                     put("end_percent", ride.endPercent)
                     put("trace", pack(ride.trace))
                     put("regen_wh", ride.regenWh)
+                    put("max_w", ride.maxWatts)
+                    put("max_regen_w", ride.maxRegenWatts)
                 }
                 database.writableDatabase
                     .insertWithOnConflict("rides", null, values, SQLiteDatabase.CONFLICT_REPLACE)
@@ -155,6 +157,8 @@ internal class RideStore(private val context: Context) {
         endPercent = c.floatOrNull(13),
         trace = trace,
         regenWh = c.floatOrNull(14),
+        maxWatts = c.floatOrNull(15),
+        maxRegenWatts = c.floatOrNull(16),
     )
 
     private fun Cursor.floatOrNull(column: Int) = if (isNull(column)) null else getFloat(column)
@@ -200,16 +204,17 @@ internal class RideStore(private val context: Context) {
         }
     }
 
-    private class Database(context: Context) : SQLiteOpenHelper(context, "rides.db", null, 2) {
+    private class Database(context: Context) : SQLiteOpenHelper(context, "rides.db", null, 3) {
         override fun onCreate(db: SQLiteDatabase) = db.execSQL(
             "CREATE TABLE rides (start_ms INTEGER PRIMARY KEY, end_ms INTEGER NOT NULL, people INTEGER NOT NULL, " +
                 "km REAL NOT NULL, moving_s INTEGER NOT NULL, wh REAL NOT NULL, ah REAL NOT NULL, wh_per_km REAL, " +
                 "climb_m REAL NOT NULL, descent_m REAL NOT NULL, avg_kmh REAL NOT NULL, max_kmh REAL NOT NULL, " +
-                "start_percent REAL, end_percent REAL, trace BLOB, regen_wh REAL)"
+                "start_percent REAL, end_percent REAL, trace BLOB, regen_wh REAL, max_w REAL, max_regen_w REAL)"
         )
 
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
             if (oldVersion < 2) db.execSQL("ALTER TABLE rides ADD COLUMN regen_wh REAL")
+            if (oldVersion < 3) for (c in listOf("max_w", "max_regen_w")) db.execSQL("ALTER TABLE rides ADD COLUMN $c REAL")
         }
     }
 
@@ -217,7 +222,7 @@ internal class RideStore(private val context: Context) {
         const val TAG = "SzScooterStore"
         val SUMMARY = arrayOf(
             "start_ms", "end_ms", "people", "km", "moving_s", "wh", "ah", "wh_per_km",
-            "climb_m", "descent_m", "avg_kmh", "max_kmh", "start_percent", "end_percent", "regen_wh",
+            "climb_m", "descent_m", "avg_kmh", "max_kmh", "start_percent", "end_percent", "regen_wh", "max_w", "max_regen_w",
         )
     }
 }

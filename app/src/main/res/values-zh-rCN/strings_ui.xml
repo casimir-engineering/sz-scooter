@@ -4,6 +4,7 @@
     <string name="unit_m">米</string>
     <string name="unit_kmh">km/h</string>
     <string name="unit_wh_km">Wh/km</string>
+    <string name="unit_w">W</string>
     <string name="unit_kw">kW</string>
     <string name="unit_wh">Wh</string>
     <string name="unit_ah">Ah</string>
@@ -131,6 +132,8 @@
 
     <string name="profile_green">颜色表示电池功率。绿色到浅蓝色是刹车给电池充电的路段。</string>
     <string name="profile_regen">颜色表示电池功率。绿色到浅蓝色是刹车给电池充电的路段，路面下方的色条表示充电强度。</string>
+    <string name="max_power">最大功率</string>
+    <string name="max_regen">最大回收功率</string>
     <string name="regained">刹车回收</string>
     <string name="regained_share">回收占比</string>
     <string name="scale_spoken">颜色表示电池功率：浅蓝色为刹车充电 1.6 kW 及以上，经绿色到 0 的白色，1 kW 为黄色，2 kW 为橙色，4 kW 及以上为红色</string>

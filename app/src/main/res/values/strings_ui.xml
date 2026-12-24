@@ -5,6 +5,7 @@
     <string name="unit_m">m</string>
     <string name="unit_kmh">km/h</string>
     <string name="unit_wh_km">Wh/km</string>
+    <string name="unit_w">W</string>
     <string name="unit_kw">kW</string>
     <string name="unit_wh">Wh</string>
     <string name="unit_ah">Ah</string>
@@ -140,6 +141,8 @@
     <!-- One ride -->
     <string name="profile_green">Colors show the battery\'s power. Green to light blue is where braking charged it.</string>
     <string name="profile_regen">Colors show the battery\'s power. Green to light blue is where braking charged it, and the bars under the road show how strongly.</string>
+    <string name="max_power">Max power</string>
+    <string name="max_regen">Max regen power</string>
     <string name="regained">Regained by braking</string>
     <string name="regained_share">Share regained</string>
     <string name="scale_spoken">Colors for the battery\'s power: light blue for 1.6 kW and more of charging by braking, through green to white at 0, yellow at 1 kW, orange at 2 kW, red at 4 kW and more</string>

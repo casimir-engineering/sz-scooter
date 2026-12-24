@@ -92,8 +92,8 @@ internal class Recordings(private val context: Context) {
 
     // ---------- A ride drawn again ----------
 
-    /** Not on the main thread. The ride with its regen, or null when the recording cannot tell. */
-    fun redrawn(ride: RideSummary): RideSummary? {
+    /** Not on the main thread. The ride with what its recording tells and the ride itself does not say yet. */
+    fun redrawn(ride: RideSummary): RideSummary {
         val fixes = ArrayList<Regen.Fix>(); val power = ArrayList<Regen.Power>()
         rows(ride.startMs, Stream.GPS, "time_ms", "latitude_deg", "longitude_deg", "speed_m_s") { v ->
             fixes += Regen.Fix(v[0]?.toLongOrNull() ?: return@rows, v[1]?.toDoubleOrNull() ?: return@rows, v[2]?.toDoubleOrNull() ?: return@rows,
@@ -102,7 +102,9 @@ internal class Recordings(private val context: Context) {
         rows(ride.startMs, Stream.BATTERY, "time_ms", "pack_v", "current_a") { v ->
             power += Regen.Power(v[0]?.toLongOrNull() ?: return@rows, (v[1]?.toDoubleOrNull() ?: return@rows) * (v[2]?.toDoubleOrNull() ?: return@rows))
         }
-        return Regen.retrace(ride, fixes.sortedBy { it.timeMs }, power.sortedBy { it.timeMs })
+        power.sortBy { it.timeMs }
+        val drawn = if (ride.trace.any { it.watts != null }) ride else Regen.retrace(ride, fixes.sortedBy { it.timeMs }, power) ?: ride
+        return if (drawn.maxWatts == null && power.isNotEmpty()) Regen.peaks(drawn, power) else drawn
     }
 
     private inline fun rows(rideMs: Long, stream: Stream, vararg columns: String, each: (List<String?>) -> Unit) {

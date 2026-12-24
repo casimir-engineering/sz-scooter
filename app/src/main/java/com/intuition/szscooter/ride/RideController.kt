@@ -431,17 +431,17 @@ class RideController(context: Context) : Controller {
         updateRecording()
     }
 
-    /** Rides from before the power of each stretch was kept are drawn again from their full recording, once. */
+    /** Rides from before power was kept get theirs from their full recording, once. */
     private fun redrawOldRides() {
-        if (settings.powerKept) return
+        if (settings.peaksKept) return
         val old = store.rides().filter { recordings.has(it.startMs) }.map { it.startMs }
         exportWorker.execute {
             for (startMs in old) {
-                val ride = try { store.ride(startMs)?.takeIf { r -> r.trace.none { it.watts != null } }?.let(recordings::redrawn) } catch (e: Exception) { Log.w(TAG, "Could not draw an old ride again", e); null }
+                val ride = try { store.ride(startMs)?.let { r -> recordings.redrawn(r).takeIf { it != r } } } catch (e: Exception) { Log.w(TAG, "Could not draw an old ride again", e); null }
                 // Deleted meanwhile, it must not come back.
                 if (ride != null) main.post { if (store.rides().any { it.startMs == startMs }) { store.add(ride); changed() } }
             }
-            main.post { settings.powerKept = true }
+            main.post { settings.peaksKept = true }
         }
     }
 
@@ -637,7 +637,7 @@ class RideController(context: Context) : Controller {
             climbM = ride.climbM, descentM = ride.descentM,
             avgKmh = if (ride.movingSeconds > 0) ride.km / ride.movingSeconds * 3600 else 0f, maxKmh = ride.maxKmh,
             startPercent = percent?.plus(ride.percentUsed), endPercent = percent, trace = ride.trace,
-            regenWh = ride.regenWh,
+            regenWh = ride.regenWh, maxWatts = ride.maxWatts, maxRegenWatts = ride.maxRegenWatts,
         )
     }
 

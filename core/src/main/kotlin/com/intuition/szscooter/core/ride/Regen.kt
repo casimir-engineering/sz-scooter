@@ -16,6 +16,13 @@ object Regen {
     class Fix(val timeMs: Long, val lat: Double, val lon: Double, val mps: Double)
     class Power(val timeMs: Long, val watts: Double)
 
+    /** The ride with the peaks of its recorded readings; without them when the recording leaves out much of the ride. */
+    fun peaks(ride: RideSummary, power: List<Power>): RideSummary {
+        val covered = power.zipWithNext { a, b -> (b.timeMs - a.timeMs).takeIf { it in 1..5_000 } ?: 0L }.sum()
+        if (covered < 0.9 * (ride.endMs - ride.startMs)) return ride
+        return ride.copy(maxWatts = power.maxOf { it.watts }.coerceAtLeast(0.0).toFloat(), maxRegenWatts = (-power.minOf { it.watts }).coerceAtLeast(0.0).toFloat())
+    }
+
     /**
      * Draws a ride again from its full recording, for rides kept before regen was counted. Its totals stay as they are.
      * null when the recording does not cover the whole ride.

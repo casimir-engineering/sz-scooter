@@ -74,7 +74,8 @@ private class FakeController(val name: String, private val app: android.content.
             val trace = trace(km * 1000)
             list += RideSummary(start, start + (km * 150_000).toLong(), 1 + i % 2, km, (km * 130).toInt(), km * 31.4f, km * 0.52f,
                 29.3f + i * 0.7f, km * 9f, km * 8.4f, 27.6f, 47.2f, 82f, (82 - km * 1.9f).coerceAtLeast(6f), trace,
-                if (i == 3) null else trace.sumOf { (it.regenWh ?: 0f).toDouble() }.toFloat())
+                if (i == 3) null else trace.sumOf { (it.regenWh ?: 0f).toDouble() }.toFloat(),
+                if (i == 3) null else 6840f, if (i == 3) null else 1420f)
         }
         if (name == "riding" || name == "recording" || name == "lost" || name == "cutoff" || name == "low") begin(8420f)
         if (name == "lost") link = LinkState.SEARCHING

@@ -118,6 +118,7 @@ class RideEngineImpl(saved: String?) : RideEngine {
         val w = sample.packV.toDouble() * sample.currentA
         if (!w.isNaN() && !w.isInfinite() && sample.packV > 0) {
             val gapMs = sample.timeMs - lastBmsMs
+            val moving = speed > 0 || road > roadAtBms
             if (lastBmsMs == NEVER) cutter.spoil()
             if (lastBmsMs == NEVER || gapMs > 0) {
                 if (lastBmsMs != NEVER) spend(gapMs, w, sample)
@@ -127,6 +128,7 @@ class RideEngineImpl(saved: String?) : RideEngine {
                 roadAtBms = road
             }
             if (r != null) {
+                r.reading(w, moving)
                 heardInRide = true
                 leftBehind = false
                 slowSinceMs = 0

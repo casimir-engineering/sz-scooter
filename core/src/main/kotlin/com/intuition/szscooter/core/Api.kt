@@ -143,6 +143,9 @@ data class RideProgress(
     val trace: List<TracePoint>,
     /** What braking put back into the battery; [wh] is after it. null while no battery has been heard. */
     val regenWh: Float? = null,
+    /** The highest single reading of the battery's power, and of the power braking put back; null when unknown. */
+    val maxWatts: Float? = null,
+    val maxRegenWatts: Float? = null,
 )
 
 /** A finished ride, as kept in the list. */
@@ -164,6 +167,9 @@ data class RideSummary(
     val trace: List<TracePoint>,
     /** What braking put back into the battery; [wh] is after it. null when unknown. */
     val regenWh: Float? = null,
+    /** The highest single reading of the battery's power, and of the power braking put back; null when unknown. */
+    val maxWatts: Float? = null,
+    val maxRegenWatts: Float? = null,
 )
 
 /** What the engine knows right now. */

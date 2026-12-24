@@ -44,6 +44,16 @@ internal class OpenRide(val startMs: Long) {
     /** The battery was heard over [ms] in which the scooter moved. */
     fun drew(wh: Double, ms: Long) { movingWh += wh; heardMs += ms }
 
+    private var maxWatts: Double? = null
+    private var maxRegenWatts: Double? = null
+
+    /** One reading of the battery. */
+    fun reading(watts: Double, moving: Boolean) {
+        maxWatts = maxOf(maxWatts ?: 0.0, watts)
+        // Standing still, only a charger puts anything back.
+        maxRegenWatts = maxOf(maxRegenWatts ?: 0.0, if (moving) -watts else 0.0)
+    }
+
     fun mark() { mark = totals(); regenAtMark = regen }
 
     /** Forgets everything since [mark]. */
@@ -156,7 +166,7 @@ internal class OpenRide(val startMs: Long) {
         totalSeconds = ((nowMs - startMs).coerceAtLeast(0) / 1000).toInt(), wh = (wh * whole).toFloat(), ah = (ah * whole).toFloat(),
         whPerKm = whPerKm, climbM = climb.toFloat(), descentM = descent.toFloat(), maxKmh = (maxMps * 3.6).toFloat(),
         percentUsed = startPercent?.let { s -> percent?.let { (s - it).coerceAtLeast(0f) } } ?: 0f, trace = points(),
-        regenWh = knownRegen,
+        regenWh = knownRegen, maxWatts = maxWatts?.toFloat(), maxRegenWatts = maxRegenWatts?.toFloat(),
     )
 
     fun summary(endMs: Long, people: Int, percent: Float?) = RideSummary(
@@ -166,7 +176,7 @@ internal class OpenRide(val startMs: Long) {
         whPerKm = whPerKm, climbM = climb.toFloat(), descentM = descent.toFloat(),
         avgKmh = if (movingMs > 0) (meters / movingMs * 3600).toFloat() else 0f, maxKmh = (maxMps * 3.6).toFloat(),
         startPercent = startPercent, endPercent = percent, trace = points(),
-        regenWh = knownRegen,
+        regenWh = knownRegen, maxWatts = maxWatts?.toFloat(), maxRegenWatts = maxRegenWatts?.toFloat(),
     )
 
     fun save(): String {
@@ -177,6 +187,7 @@ internal class OpenRide(val startMs: Long) {
             append(",\"totals\":[").append(totals.joinToString(",") { RideJson.number(it, 4) })
             mark?.let { m -> append("],\"mark\":[").append(m.joinToString(",") { RideJson.number(it, 4) }) }
             append("],\"regen\":[").append(listOf(regen, regenAtMark, whThere, paidThere, regenThere, movingWh, heardMs).joinToString(",") { RideJson.number(it, 4) })
+            append("],\"peaks\":[").append(RideJson.number(maxWatts, 0)).append(',').append(RideJson.number(maxRegenWatts, 0))
             append("],\"trace\":[").append(traceJson).append("]}")
         }
     }
@@ -197,6 +208,7 @@ internal class OpenRide(val startMs: Long) {
                 ride.regen = r[0]; ride.regenAtMark = r[1]; ride.whThere = r[2]; ride.paidThere = r[3]; ride.regenThere = r[4]
                 if (r.size == 7) { ride.movingWh = r[5]; ride.heardMs = r[6] }
             } ?: run { ride.whThere = ride.wh; ride.paidThere = ride.paidMeters }
+            o["peaks"].nums(2)?.let { ride.maxWatts = it[0]; ride.maxRegenWatts = it[1] }
             ride.startPercent = o["percent"].num()?.toFloat()
             (o["trace"] as? List<*>)?.forEach { row ->
                 val p = row as? List<*> ?: return@forEach

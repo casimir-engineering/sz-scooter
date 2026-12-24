@@ -116,7 +116,8 @@ internal class Exporter(
     private fun line(ride: ExportRide, s: RideSummary?, name: String, recorded: Boolean, damaged: Int): String = Csv()
         .add(name).add(ride.startMs).add(s?.endMs.takeIf { ride.finished }).add(ride.finished).add(s?.people).add(s?.km, 3)
         .add(s?.movingSeconds).add(s?.wh, 2).add(s?.ah, 3).add(s?.whPerKm, 2).add(s?.climbM, 1).add(s?.descentM, 1)
-        .add(s?.avgKmh, 2).add(s?.maxKmh, 2).add(s?.startPercent, 2).add(s?.endPercent, 2).add(recorded).add(damaged).add(s?.regenWh, 2).take()
+        .add(s?.avgKmh, 2).add(s?.maxKmh, 2).add(s?.startPercent, 2).add(s?.endPercent, 2).add(recorded).add(damaged).add(s?.regenWh, 2)
+        .add(s?.maxWatts, 0).add(s?.maxRegenWatts, 0).take()
 
     private fun track(ride: RideSummary, out: OutputStream) {
         val times = recordings.trackTimes(ride.startMs)
@@ -238,7 +239,7 @@ internal class Exporter(
             Stream.MESSAGES to "battery_messages.csv", Stream.NOTES to "notes.csv",
         )
         private const val RIDES_COLUMNS = "folder,time_ms,end_time_ms,finished,people,distance_km,moving_s,energy_wh," +
-            "charge_ah,wh_per_km,climb_m,descent_m,average_km_h,top_km_h,start_percent,end_percent,full_recording,damaged_blocks,regen_wh"
+            "charge_ah,wh_per_km,climb_m,descent_m,average_km_h,top_km_h,start_percent,end_percent,full_recording,damaged_blocks,regen_wh,max_power_w,max_regen_w"
         private val FOLDER = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm", Locale.ROOT)
 
         fun folderName(startMs: Long): String = FOLDER.format(Instant.ofEpochMilli(startMs).atZone(ZoneId.systemDefault()))
