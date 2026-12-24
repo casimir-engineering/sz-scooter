@@ -10,3 +10,7 @@ from scratch.
 
 The typeface is [Barlow Semi Condensed](https://github.com/jpt/barlow) by Jeremy Tribby, SIL Open Font License 1.1
 ([text](BARLOW-OFL.txt)).
+
+The map is drawn by [MapLibre Native](https://github.com/maplibre/maplibre-native), BSD 2-Clause License, with streets
+from [OpenFreeMap](https://openfreemap.org) in the [OpenMapTiles](https://openmaptiles.org) schema. The map data, and the
+border in `Directions.kt`, are © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL.

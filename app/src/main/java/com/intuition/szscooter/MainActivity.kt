@@ -32,6 +32,7 @@ import android.widget.LinearLayout
 import com.intuition.szscooter.bms.BmsFactory
 import com.intuition.szscooter.ride.RideController
 import com.intuition.szscooter.ui.*
+import com.intuition.szscooter.update.Updates
 
 /** The one window: it holds the open screens, asks for permissions, and shrinks into the floating window. */
 class MainActivity : Activity(), Host {
@@ -69,6 +70,7 @@ class MainActivity : Activity(), Host {
 
         asking = saved?.getString("asking")
 
+        if (saved == null) openAsked()
         window.setDecorFitsSystemWindows(false)
         stage = Stage(look) { isInPictureInPictureMode }
         stage.setOnApplyWindowInsetsListener { _, i ->
@@ -103,6 +105,13 @@ class MainActivity : Activity(), Host {
         super.onNewIntent(intent)
         setIntent(intent)
         if (Demo.controller(this).let { it != null && it !== controller }) recreate()
+        else { openAsked(); render(controller.live) }
+    }
+
+    /** From the notification about a new version. */
+    private fun openAsked() {
+        if (intent.action == UPDATES && routes.lastOrNull() != "updates") routes.add("updates")
+        intent.action = Intent.ACTION_MAIN
     }
 
     override fun onStart() {
@@ -113,6 +122,7 @@ class MainActivity : Activity(), Host {
         current?.start()
         render(controller.live)
         Bin.onEmptied = { parked.loadRides() }
+        Updates.foreground()
         if (Bin.left > 0) sayDeleted()
     }
 
@@ -135,6 +145,12 @@ class MainActivity : Activity(), Host {
         super.onStop()
     }
 
+    override fun onDestroy() {
+        current?.takeIf { it !== parked }?.close()
+        parked.close()
+        super.onDestroy()
+    }
+
     // ---------- What is on screen ----------
 
     private fun render(s: LiveState) {
@@ -151,7 +167,7 @@ class MainActivity : Activity(), Host {
     }
 
     private fun swap(key: String) {
-        current?.let { it.stop(); stage.pages.removeView(it.view); Exports.forgetFinished() }
+        current?.let { it.stop(); stage.pages.removeView(it.view); if (it !== parked) it.close(); Exports.forgetFinished() }
         currentKey = key
         val parts = key.split(':')
         val next = when (parts[0]) {
@@ -161,6 +177,9 @@ class MainActivity : Activity(), Host {
             "password" -> PasswordScreen(this)
             "chooser" -> ChooserScreen(this)
             "ride" -> OneRideScreen(this, parts[1].toLong())
+            "map" -> MapScreen(this, parts.getOrNull(1)?.toLong())
+            "directions" -> controller.parking?.let { DirectionsScreen(this, it, onFoot(it)) } ?: parked
+            "updates" -> UpdateScreen(this)
             else -> StepScreen(this, parts[1], { ask(parts[1]) }, { skip(parts[1], parts[2]) })
                 .apply { mode(modes[parts[1]] ?: StepScreen.Mode.ASK) }
         }
@@ -318,6 +337,15 @@ class MainActivity : Activity(), Host {
         say(resources.getQuantityString(R.plurals.rides_deleted, n, n), Bin.left) { Bin.restore(); parked.loadRides() }
     }
 
+    /** Nobody walks further than this to a scooter. */
+    private fun onFoot(to: Place) = controller.here?.let { Directions.meters(it, to) < 4000 } ?: true
+
+    override fun directions(to: Place) {
+        val directions = Directions(this)
+        val apps = directions.apps(to, onFoot(to))
+        if (apps.size != 1 || !directions.open(apps[0])) open("directions")
+    }
+
     // ---------- Export ----------
 
     override fun export(key: String) {
@@ -391,9 +419,10 @@ class MainActivity : Activity(), Host {
         bar?.requestLayout()
     }
 
-    private companion object {
-        val STEPS = listOf("nearby", "location", "notify")
-        const val ZIP = "application/zip"
-        const val SAVE = 2
+    companion object {
+        const val UPDATES = "com.intuition.szscooter.UPDATES"
+        private val STEPS = listOf("nearby", "location", "notify")
+        private const val ZIP = "application/zip"
+        private const val SAVE = 2
     }
 }

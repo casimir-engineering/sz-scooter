@@ -2,6 +2,7 @@ package com.intuition.szscooter.ride
 
 import android.content.Context
 import androidx.core.content.edit
+import com.intuition.szscooter.Place
 
 /** The owner's choices. The password has a file of its own, which backups leave out (res/xml/backup_*.xml). */
 internal class RideSettings(context: Context) {
@@ -27,6 +28,13 @@ internal class RideSettings(context: Context) {
     var recordEverything: Boolean
         get() = prefs.getBoolean("record_everything", false)
         set(value) = prefs.edit { putBoolean("record_everything", value) }
+
+    var parking: Place?
+        get() = prefs.getString("parking", null)?.split(',')?.let { p ->
+            Place(p.getOrNull(0)?.toDoubleOrNull() ?: return@let null, p.getOrNull(1)?.toDoubleOrNull() ?: return@let null,
+                p.getOrNull(2)?.toLongOrNull() ?: return@let null)
+        }
+        set(value) = prefs.edit { putString("parking", value?.run { "$lat,$lon,$timeMs" }) }
 
     /** Kept per battery: another battery has another label. */
     fun nominalAh(address: String?): Float? = prefs.getFloat("nominal_ah_$address", 0f).takeIf { it > 0f }

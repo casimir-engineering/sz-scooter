@@ -184,4 +184,39 @@
     <string name="exported">Exported</string>
     <string name="share">Share</string>
     <string name="export_failed">The export didn\'t finish. Free up some space or save it in another place, then try again.</string>
+
+    <!-- Where the scooter is -->
+    <string name="parked_title">Where you parked</string>
+    <string name="map_pin">My scooter</string>
+    <string name="map_open">Open the map</string>
+    <string name="map_show_me">Show where I am</string>
+    <string name="map_offline">No internet: the streets are missing</string>
+    <string name="last_ride">Last ride</string>
+    <string name="directions">Directions</string>
+    <string name="no_map_app">There is no map app on this phone. Install one, such as Amap or Google Maps, then come back.</string>
+    <string name="other_apps">Other apps that take an address</string>
+    <string name="away_here">Right here</string>
+    <string name="away_m">%1$s m away</string>
+    <string name="away_km">%1$s km away</string>
+
+    <!-- New versions -->
+    <string name="updates">Updates</string>
+    <string name="version">This version</string>
+    <string name="version_value">Version %1$s</string>
+    <string name="update_current">You have the latest version</string>
+    <string name="update_checking">Checking for updates</string>
+    <string name="update_available">Version %1$s is out</string>
+    <string name="update_loading">Downloading version %1$s</string>
+    <string name="update_ready">Version %1$s is ready</string>
+    <string name="update_ready_hint">Tap to install it.</string>
+    <string name="update_riding">You can install it after your ride.</string>
+    <string name="update_no_answer">Couldn\'t check for updates</string>
+    <string name="update_no_answer_hint">See if this phone is online, then try again.</string>
+    <string name="update_wrong">This update can\'t be installed</string>
+    <string name="update_wrong_hint">The download was not in order and has been deleted. Try again later.</string>
+    <string name="update_install">Install</string>
+    <string name="update_download">Download (%1$s)</string>
+    <string name="update_check">Check for updates</string>
+    <string name="update_auto">Download new versions</string>
+    <string name="update_auto_hint">On Wi-Fi only. You decide when to install.</string>
 </resources>

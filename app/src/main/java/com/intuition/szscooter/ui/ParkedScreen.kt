@@ -10,10 +10,13 @@ import android.widget.BaseAdapter
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
+import com.intuition.szscooter.BuildConfig
 import com.intuition.szscooter.LinkState
 import com.intuition.szscooter.LiveState
+import com.intuition.szscooter.Place
 import com.intuition.szscooter.R
 import com.intuition.szscooter.core.RideSummary
+import com.intuition.szscooter.update.Updates
 
 /** The main screen when no ride is running. */
 class ParkedScreen(host: Host) : Screen(host) {
@@ -66,7 +69,7 @@ class ParkedScreen(host: Host) : Screen(host) {
     private val one = PeopleButton(look, 1).apply { setOnClickListener { host.controller.setPeople(1); show(host.controller.live) } }
     private val two = PeopleButton(look, 2).apply { setOnClickListener { host.controller.setPeople(2); show(host.controller.live) } }
     private val start = look.button(R.string.start_ride) { host.beginRide() }.apply { textSize = 22f; minHeight = look.dp(68) }
-    private val record = RecordRow(look) { host.controller.recordEverything = it; show(host.controller.live) }
+    private val record = RecordRow(look, R.string.record_everything, R.string.record_everything_hint) { host.controller.recordEverything = it; show(host.controller.live) }
     private val rideBlock = look.column().apply {
         add(heading(R.string.who), top = look.dp(26))
         add(look.row().apply {
@@ -75,6 +78,23 @@ class ParkedScreen(host: Host) : Screen(host) {
         add(start, top = look.dp(14))
         add(record, top = look.dp(8))
     }
+
+    /** Where the scooter was left, with the last ride leading there. Made when there is something to show. */
+    private var map: RoadMap? = null
+    private var parking: Place? = null
+    private var running = false
+    private val parkedAt = look.text(17f, look.medium, look.ink2)
+    private val parkingBlock = look.column().apply {
+        add(heading(R.string.parked_title))
+        add(parkedAt, top = look.dp(5))
+        add(look.button(R.string.directions, Look.Kind.PLAIN) { parking?.let(host::directions) }, top = look.dp(14))
+        show(false)
+    }
+
+    /** Only while there is a version to install. */
+    private val update = FactRow(look, look.str(R.string.updates), { host.open("updates") }).apply { show(false) }
+    private val version = FactRow(look, look.str(R.string.updates), { host.open("updates") })
+    private val updated = { showUpdates() }
 
     private val capacity = look.text(44f, look.bold)
     private val capacityUnit = look.text(20f, look.medium, look.ink2).apply { setText(R.string.unit_ah) }
@@ -106,7 +126,9 @@ class ParkedScreen(host: Host) : Screen(host) {
 
     private val header = look.column().apply {
         add(sign, top = look.dp(8), height = look.dp(380))
+        add(update, top = look.dp(14))
         add(rideBlock)
+        add(parkingBlock, top = look.dp(26))
         add(batteryBlock, top = look.dp(20))
         add(ridesHeading, top = look.dp(26))
         setPadding(0, 0, 0, look.dp(8))
@@ -137,7 +159,7 @@ class ParkedScreen(host: Host) : Screen(host) {
         clipToPadding = false
         overScrollMode = View.OVER_SCROLL_NEVER
         addHeaderView(header, null, false)
-        addFooterView(look.column().apply { add(exportAll) }, null, false)
+        addFooterView(look.column().apply { add(exportAll); add(version, top = look.dp(20)) }, null, false)
         adapter = this@ParkedScreen.adapter
         setOnItemClickListener { _, _, _, id -> if (id > 0) host.open("ride:$id") }
     }
@@ -174,10 +196,50 @@ class ParkedScreen(host: Host) : Screen(host) {
         space.show(bytes > 0)
         if (bytes > 0) space.put(look.str(R.string.recordings_take, android.text.format.Formatter.formatShortFileSize(look.context, bytes)))
         adapter.notifyDataSetChanged()
+        loadParking()
     }
 
-    override fun start() = loadRides()
-    override fun stop() { list.removeCallbacks(lateNow); waiting = false }
+    private fun loadParking() {
+        parking = host.controller.parking
+        parkingBlock.show(parking != null)
+        val at = parking ?: return
+        val map = map ?: RoadMap(look, still = true).also {
+            map = it
+            it.contentDescription = look.str(R.string.map_open)
+            it.isFocusable = true
+            it.accessibilityDelegate = AsButton
+            it.setOnClickListener { host.open("map") }
+            parkingBlock.addView(it, 2, LinearLayout.LayoutParams(-1, look.dp(220)).apply { topMargin = look.dp(12) })
+            if (running) it.start()
+        }
+        val road = roadTo(at, host)?.trace.orEmpty()
+        map.set(road, at)
+        map.lookAt(road.map { it.lat to it.lon } + (at.lat to at.lon))
+        showParking()
+    }
+
+    private fun showParking() {
+        val at = parking ?: return
+        val here = host.controller.here
+        map?.here(here)
+        parkedAt.put(listOfNotNull(fmt.moment(at.timeMs), here?.let { fmt.away(look, it, at) }).joinToString("  ·  "))
+    }
+
+    private fun showUpdates() {
+        val s = Updates.state
+        val ready = s.phase == Updates.Phase.READY || s.phase == Updates.Phase.AVAILABLE || s.phase == Updates.Phase.PAUSED
+        update.show(ready)
+        if (ready) update.value.put(look.str(R.string.update_available, s.version))
+        version.value.put(look.str(R.string.version_value, BuildConfig.VERSION_NAME))
+    }
+
+    override fun start() { running = true; loadRides(); map?.start(); Updates.observe(updated); showUpdates() }
+    override fun stop() {
+        running = false
+        map?.stop(); Updates.unobserve(updated)
+        list.removeCallbacks(lateNow); waiting = false
+    }
+    override fun close() { map?.close() }
 
     /** Offers the report once the battery has kept the rider waiting. */
     private fun watchWait(noAnswer: Boolean) {
@@ -193,6 +255,7 @@ class ParkedScreen(host: Host) : Screen(host) {
     override fun floatFrom(out: Rect) = if (numbers.visibility == View.VISIBLE) floatSource(readout, readout.focusY, out) else null
 
     override fun show(s: LiveState) {
+        showParking()
         val battery = s.engine.battery
         val sample = s.engine.sample
         val looking = s.link == LinkState.SEARCHING || s.link == LinkState.CONNECTING

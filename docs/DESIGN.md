@@ -30,10 +30,20 @@ Top to bottom, one scrollable column, 20 dp sides:
 2. "Who is riding?" two large equal buttons with one figure or two figures drawn (own vector), "1 person" /
    "2 people", each with its own range underneath. The last choice stays selected.
 3. A full-width white button "Start ride" (text in ground blue).
-4. Your battery: real capacity "31.4 Ah" against "45 Ah on the label", a "still learning" hint that says what helps
+4. Where you parked: when and how far away, a still map (220 dp, 14 dp corners, the sign's line around it) with the
+   last ride and a "P" sign at its end, and "Directions". Only once there is a parking spot. Tapping opens the map.
+5. Your battery: real capacity "31.4 Ah" against "45 Ah on the label", a "still learning" hint that says what helps
    ("Ride from nearly full to under a third once, and this becomes exact") until learned >= 0.8, full-charge range,
    weakest cell, temperature. Tapping opens the battery page with every cell as a small bar.
-5. Rides: list, newest first: date, people, km, Wh/km, climb; tapping opens the ride.
+6. Rides: list, newest first: date, people, km, Wh/km, climb; tapping opens the ride.
+
+A row "Updates" stands under the sign while there is a new version, and always at the very end.
+
+## The map
+
+In the sign's own colours, day and night: flat blue land, darker water, light streets, white names. Nothing else is
+drawn on it but the ride (white to `warn`, like its profile), a ring where it began, the "P" and a green dot for the
+rider. The words about the map data stay on it: its licence asks for them.
 
 ## Riding
 

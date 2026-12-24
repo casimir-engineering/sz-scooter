@@ -84,7 +84,8 @@ private class FakeController(val name: String, private val app: android.content.
         val x = i * 50f
         fun alt(m: Float) = 34f + 22f * sin(m / 900f) + 31f * sin(m / 2300f + 1f) + 3f * sin(m / 170f)
         val slope = (alt(x) - alt(x - 50)) / 50
-        TracePoint(x, alt(x), (29f + slope * 520f).coerceIn(-15f, 130f), 32f, 22.56, 88.36)
+        TracePoint(x, alt(x), (29f + slope * 520f).coerceIn(-15f, 130f), 32f,
+            22.5726 + 0.012 * sin(x / 1900.0) + 0.004 * sin(x / 610.0), 88.3639 + 0.014 * sin(x / 2700.0 + 1) + 0.003 * sin(x / 450.0))
     }
 
     private fun begin(meters: Float) {
@@ -149,6 +150,8 @@ private class FakeController(val name: String, private val app: android.content.
     override fun rides() = list.map { it.copy(trace = emptyList()) }
     override fun ride(startMs: Long) = list.find { it.startMs == startMs }
     override fun deleteRide(startMs: Long) { list.removeAll { it.startMs == startMs } }
+    override val parking get() = list.firstOrNull()?.let { r -> r.trace.last().let { Place(it.lat, it.lon, r.endMs) } }
+    override val here get() = parking?.run { Place(lat + 0.0021, lon - 0.0013, System.currentTimeMillis()) }.takeIf { name != "recording" }
     override fun chooseBattery(battery: FoundBattery) {
         link = LinkState.SEARCHING; tell()
         handler.postDelayed({ link = if (passwordGiven) LinkState.CONNECTED else LinkState.NEEDS_PASSWORD; tell() }, 6000)

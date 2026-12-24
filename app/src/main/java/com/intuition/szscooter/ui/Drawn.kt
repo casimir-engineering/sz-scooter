@@ -97,13 +97,11 @@ class ProfileView(private val look: Look, private val fmt: Fmt, private val deta
         // Points without an altitude keep the last one known.
         val alt = FloatArray(trace.size)
         var last = trace.firstNotNullOfOrNull { it.altitudeM } ?: 0f
-        var used = 0f; var from = 0f
         for (i in trace.indices) {
             trace[i].altitudeM?.let { last = it }
             alt[i] = last
-            used += trace[i].whPerKm * (trace[i].meters - from); from = trace[i].meters
         }
-        val average = (used / total.coerceAtLeast(from)).coerceAtLeast(1f)
+        val costs = trace.costs()
         val low = alt.min(); val high = alt.max()
         // A flat road stays flat: small bumps are not blown up to the full height.
         val span = max(high - low, 25f)
@@ -112,8 +110,7 @@ class ProfileView(private val look: Look, private val fmt: Fmt, private val deta
         for (i in trace.indices) {
             val x1 = trace[i].meters / total * width
             val y1 = y(alt[i])
-            val cost = ((trace[i].whPerKm / average - 0.9f) / 0.9f).coerceIn(0f, 1f)
-            paths[(cost * (steps - 1) + 0.5f).toInt()].run {
+            paths[(costs[i] * (steps - 1) + 0.5f).toInt()].run {
                 // Half a pixel of overlap hides the seam between two slices.
                 moveTo(x0, bottom); lineTo(x0, y0); lineTo(x1 + 0.6f, y1); lineTo(x1 + 0.6f, bottom); close()
             }
@@ -139,11 +136,19 @@ class ProfileView(private val look: Look, private val fmt: Fmt, private val deta
         val end = fmt.one(trace.last().meters / 1000f) + "\u2009" + look.str(R.string.unit_km)
         canvas.drawText(end, width - text.measureText(end), base, text)
     }
+}
 
-    private fun mix(a: Int, b: Int, t: Float): Int {
-        fun c(shift: Int) = ((a shr shift and 255) * (1 - t) + (b shr shift and 255) * t).toInt() shl shift
-        return 0xFF000000.toInt() or c(16) or c(8) or c(0)
-    }
+fun mix(a: Int, b: Int, t: Float): Int {
+    fun c(shift: Int) = ((a shr shift and 255) * (1 - t) + (b shr shift and 255) * t).toInt() shl shift
+    return 0xFF000000.toInt() or c(16) or c(8) or c(0)
+}
+
+/** How much each stretch took compared with the whole ride: 0 for the usual or less, 1 for nearly twice as much. */
+fun List<TracePoint>.costs(): FloatArray {
+    var used = 0f; var from = 0f
+    for (p in this) { used += p.whPerKm * (p.meters - from); from = p.meters }
+    val average = (used / from.coerceAtLeast(1f)).coerceAtLeast(1f)
+    return FloatArray(size) { ((this[it].whPerKm / average - 0.9f) / 0.9f).coerceIn(0f, 1f) }
 }
 
 /** Every cell as a small bar, the weakest in yellow with its number. */

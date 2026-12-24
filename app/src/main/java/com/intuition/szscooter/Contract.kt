@@ -58,6 +58,9 @@ data class LiveState(
     val recording: Recording? = null,
 )
 
+/** Somewhere on the map (WGS 84, as the satellites give it), and when. */
+data class Place(val lat: Double, val lon: Double, val timeMs: Long)
+
 data class Recording(val startMs: Long, val bytes: Long)
 
 /** The screens talk to the app only through this. Single instance: App.controller. */
@@ -75,6 +78,11 @@ interface Controller {
     fun rides(): List<RideSummary>
     fun ride(startMs: Long): RideSummary?
     fun deleteRide(startMs: Long)
+
+    /** Where the scooter was left, as far as the app knows. */
+    val parking: Place?
+    /** Where the phone is, while that is known. */
+    val here: Place?
 
     fun chooseBattery(battery: FoundBattery)
     fun forgetBattery()

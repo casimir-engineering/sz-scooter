@@ -74,6 +74,12 @@ internal class OpenRide(val startMs: Long) {
         if (trace.size >= MAX_POINTS) thin()
     }
 
+    /** The road goes on to where the ride ended, not to the last full stretch. */
+    fun arrive(altitude: Float?, lat: Double, lon: Double) {
+        val before = trace.lastOrNull() ?: return
+        if (meters - before.meters > 3) add(TracePoint(meters.toFloat(), altitude, before.whPerKm, 0f, lat, lon))
+    }
+
     private fun add(p: TracePoint) {
         trace.add(p)
         shared = null

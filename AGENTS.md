@@ -9,7 +9,8 @@ floating window over other apps (picture-in-picture).
 
 - `core/.../Api.kt` and `app/.../Contract.kt` are the contract between the parts.
 - Never write anything to the battery board. Only the read requests and the password login are allowed.
-- No network permission in release builds. No Google Play services: `LocationManager`, framework picture-in-picture,
+- The network is for the map (OpenFreeMap, `ui/RoadMap.kt`) and updates (`update/`) only. Nothing about a ride, a place
+  or the battery is ever sent. No Google Play services: `LocationManager`, framework picture-in-picture,
   `android.bluetooth`. Plain Kotlin and Views, no Compose, no new dependencies.
 - No unit tests or suites. Check changes by running the app against a pretend battery (below).
 - Text is written for the rider and the question they have at that spot; never describe the mechanism. If nothing
@@ -25,3 +26,15 @@ JDK 17, then `./gradlew -q :app:assembleDebug` or `:app:assembleRelease`.
 `tools/sim/ant_ble.py` is a battery on the emulator's own Bluetooth radio, found by the app's scan like a real one, and
 also moves the emulator along a road. `tools/sim/ant_sim.py` is the same battery over TCP, for the debug build only.
 The battery really holds 31 Ah, although its label says 45 Ah.
+
+## Releasing
+
+1. Raise `versionCode` and `versionName` in `app/build.gradle.kts`, then `./gradlew :app:assembleRelease`.
+2. `tools/release.py app/build/outputs/apk/release/app-release.apk out/ --notes "What is new"` packs `SZScooter.apk` and
+   its signed description `SZScooter-android.json`. The key is outside the repository; without it no installed app
+   accepts the update.
+3. Both files go into one GitHub release `v<version>`, marked latest. A release without the description leaves every
+   installed app unable to check for updates.
+
+To try the updater, build with `-PupdateBase=http://10.0.2.2:8099/ -PtestBuild=5`, a second one with a higher number,
+pack that with `--test` and serve the folder on port 8099.

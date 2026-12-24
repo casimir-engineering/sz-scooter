@@ -15,8 +15,7 @@ Android 12 or later, for batteries that work with the ANT app
 <img src="docs/screenshots/summary.png" width="24%" alt="After a ride: hills, consumption and distance">
 </p>
 
-> This is an early version. It has been tried with simulated batteries and with messages captured from real ones, not
-> yet on the road. Until it has proved itself on your scooter, don't count on its last kilometres.
+> This is an early version. It has been ridden with one real battery so far, and tried with many simulated ones. Until it has proved itself on your scooter, don't count on its last kilometres.
 
 ## Install
 
@@ -33,6 +32,17 @@ your speed by GPS. Leave the app and the small window takes over; tap **Float** 
 The ride goes on with the screen off. If the battery drops out or the phone stops the app, the ride picks up where it
 was.
 
+## Finding your scooter
+
+The app remembers where you left the scooter, also when you forgot to end the ride. The map shows it with the road you
+came by. **Directions** opens the spot in the map app you like: Amap, Baidu Maps, Google Maps, Waze, Organic Maps and
+others. Each finished ride has its own map; yellow is where it used the most.
+
+## Updates
+
+From version 0.3 on, the app downloads new versions by itself on Wi-Fi and tells you when one is ready. You decide when
+to install it, never during a ride.
+
 ## Why its percentage differs from the ANT app's
 
 The ANT app counts from the capacity written in the battery's settings, which is often more than the battery holds.
@@ -44,7 +54,9 @@ The kilometres left come from what your own rides used, uphill and downhill, alo
 
 ## Your data
 
-Everything stays on your phone: the app has no access to the internet.
+Your rides and battery data stay on your phone. The app goes online for two things only: the streets of the map, which
+come from [OpenFreeMap](https://openfreemap.org) and tell it which area you are looking at, and new versions of the app,
+which it asks GitHub for once a day.
 
 Turn on **Record everything** to keep the full data of your rides: motion (accelerometer, gyroscope, magnetometer),
 GPS, air pressure and every message from the battery, about 5 MB an hour. **Export this ride** and **Export all data**

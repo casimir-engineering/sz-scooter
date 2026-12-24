@@ -329,6 +329,7 @@ class RideEngineImpl(saved: String?) : RideEngine {
         // Without the battery the last stretch may have been on foot, or in a lift, or on a bus.
         val silent = lastBmsMs == NEVER || now - lastBmsMs > BRIDGE_MS
         if (silent && (heardInRide || timeMs < now - BRIDGE_MS)) r.backToMark()
+        else lastFix?.let { r.arrive(altitude.altitudeM, it.lat, it.lon) }
         changed()
         battery.estimate?.let { e ->
             // The first reading of a battery can still be settling when a ride starts. If the ride then seems to have

@@ -39,6 +39,8 @@ interface Host {
     /** Asks where to save, then exports there. [key] is one of [Exports]. */
     fun export(key: String)
     fun share(file: android.net.Uri)
+    /** Shows the way there in a map app, letting the rider pick one if there are several. */
+    fun directions(to: com.intuition.szscooter.Place)
     fun scanner(): BmsScanner
 }
 
@@ -50,6 +52,8 @@ abstract class Screen(protected val host: Host) {
     open fun show(s: LiveState) {}
     open fun start() {}
     open fun stop() {}
+    /** It will not be shown again. */
+    open fun close() {}
     open fun insets(bars: Insets, keyboard: Int) {}
     /** The part of the screen the floating window shrinks from. */
     open fun floatFrom(out: Rect): Rect? = null
@@ -102,10 +106,14 @@ abstract class PageScreen(host: Host) : Screen(host) {
 /** Keeps a column readable on wide screens by adding room at the sides. */
 class Column(private val look: Look) : LinearLayout(look.context) {
     init { orientation = VERTICAL }
+    /** The one child that may use all the width. */
+    var wide: View? = null
     override fun onMeasure(w: Int, h: Int) {
         val width = View.MeasureSpec.getSize(w) - paddingLeft - paddingRight
         val side = ((width - look.dp(600)) / 2).coerceAtLeast(0)
-        for (i in 0 until childCount) (getChildAt(i).layoutParams as LayoutParams).run { leftMargin = side; rightMargin = side }
+        for (i in 0 until childCount) getChildAt(i).let { c ->
+            (c.layoutParams as LayoutParams).run { leftMargin = if (c === wide) 0 else side; rightMargin = leftMargin }
+        }
         super.onMeasure(w, h)
     }
 }

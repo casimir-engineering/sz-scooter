@@ -172,4 +172,37 @@
     <string name="exported">已导出</string>
     <string name="share">分享</string>
     <string name="export_failed">导出没有完成。请清理一些空间，或换个位置保存，然后再试一次。</string>
+
+    <string name="parked_title">停车位置</string>
+    <string name="map_pin">我的电动车</string>
+    <string name="map_open">打开地图</string>
+    <string name="map_show_me">显示我的位置</string>
+    <string name="map_offline">没有网络，无法显示街道</string>
+    <string name="last_ride">上次骑行</string>
+    <string name="directions">导航过去</string>
+    <string name="no_map_app">手机上没有地图 App。请先安装一个，例如高德地图，再回到这里。</string>
+    <string name="other_apps">其他可接收地点的 App</string>
+    <string name="away_here">就在这里</string>
+    <string name="away_m">距你 %1$s 米</string>
+    <string name="away_km">距你 %1$s 公里</string>
+
+    <string name="updates">更新</string>
+    <string name="version">当前版本</string>
+    <string name="version_value">版本 %1$s</string>
+    <string name="update_current">已是最新版本</string>
+    <string name="update_checking">正在检查更新</string>
+    <string name="update_available">有新版本 %1$s</string>
+    <string name="update_loading">正在下载 %1$s 版</string>
+    <string name="update_ready">%1$s 版可以安装了</string>
+    <string name="update_ready_hint">点按即可安装。</string>
+    <string name="update_riding">骑行结束后就可以安装。</string>
+    <string name="update_no_answer">无法检查更新</string>
+    <string name="update_no_answer_hint">请确认手机已联网，然后再试一次。</string>
+    <string name="update_wrong">这个更新无法安装</string>
+    <string name="update_wrong_hint">下载的文件有问题，已经删除。请稍后再试。</string>
+    <string name="update_install">安装</string>
+    <string name="update_download">下载（%1$s）</string>
+    <string name="update_check">检查更新</string>
+    <string name="update_auto">自动下载新版本</string>
+    <string name="update_auto_hint">只在 Wi-Fi 下下载，何时安装由你决定。</string>
 </resources>

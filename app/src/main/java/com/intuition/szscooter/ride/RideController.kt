@@ -17,6 +17,7 @@ import com.intuition.szscooter.FoundBattery
 import com.intuition.szscooter.GpsState
 import com.intuition.szscooter.LinkState
 import com.intuition.szscooter.LiveState
+import com.intuition.szscooter.Place
 import com.intuition.szscooter.Recording
 import com.intuition.szscooter.bms.BmsFactory
 import com.intuition.szscooter.core.BmsSample
@@ -84,6 +85,9 @@ class RideController(context: Context) : Controller {
     private var fastSinceMs = 0L
     private var lastFixMs = 0L
     private var lastSample: BmsSample? = null
+    /** The last place the scooter itself was seen moving in this ride. The phone may go on without it. */
+    private var stopping: Place? = null
+    private var lastPlace: Place? = null
     /** After a ride is ended by hand, the next one starts by itself only once the scooter has stopped. */
     private var mustStopFirst = false
 
@@ -315,9 +319,30 @@ class RideController(context: Context) : Controller {
         } else {
             startByItself(kmh, now)
         }
+        if (fix.accuracyM <= 50) lastPlace = Place(fix.lat, fix.lon, SystemClock.elapsedRealtime())
+        if (riding) followScooter(fix, kmh)
         lastFixMs = now
         changed()
     }
+
+    /**
+     * With the battery in reach the phone is at the scooter, which moves when it is faster than a walk or its motor
+     * pulls. Without it only the engine can tell, and it says so until the phone has gone on alone.
+     */
+    private fun followScooter(fix: GpsFix, kmh: Float) {
+        if (fix.accuracyM > 30) return
+        val moving = if (connected) kmh >= SLOW_KMH || (lastSample?.currentA ?: 0f) > PULL_A
+                     else fix.timeMs - engine.lastRidingMs < 2_000
+        if (moving) stopping = Place(fix.lat, fix.lon, fix.timeMs)
+    }
+
+    override val here: Place? get() = lastPlace?.takeIf { position.state == GpsState.OK && SystemClock.elapsedRealtime() - it.timeMs < 60_000 }
+
+    override val parking: Place?
+        get() = settings.parking ?: store.rides().firstOrNull()?.let { last ->
+            // Rides made before the app kept the place end somewhere too.
+            store.ride(last.startMs)?.trace?.lastOrNull()?.let { Place(it.lat, it.lon, last.endMs) }
+        }?.also { settings.parking = it }
 
     private fun startByItself(kmh: Float, now: Long) {
         if (kmh < CREEP_KMH) mustStopFirst = false
@@ -339,6 +364,7 @@ class RideController(context: Context) : Controller {
         engine.startRide(now, people)
         riding = true
         lastTraceM = -1f
+        stopping = null
         fastSinceMs = 0L
         settings.rideSeaLevel = position.seaLevel
         position.keepReference = true
@@ -366,6 +392,7 @@ class RideController(context: Context) : Controller {
 
     private fun finishRide(timeMs: Long): RideSummary? {
         val startMs = engine.state.ride?.startMs
+        keepParking()
         val ride = engine.endRide(timeMs)
         riding = false
         updateRecording()
@@ -378,6 +405,15 @@ class RideController(context: Context) : Controller {
         service?.refreshNotice()
         changed()
         return ride
+    }
+
+    private fun keepParking() {
+        if (!riding) return
+        val ride = engine.state.ride ?: return
+        val known = settings.parking?.takeIf { it.timeMs >= ride.startMs }
+        val at = stopping ?: known ?: ride.trace.lastOrNull()?.let { Place(it.lat, it.lon, engine.lastRidingMs) } ?: return
+        if (at != known) settings.parking = at
+        stopping = null
     }
 
     /** A ride nobody ended is over when the scooter last moved. */
@@ -478,6 +514,7 @@ class RideController(context: Context) : Controller {
 
     private fun save(force: Boolean = false) {
         lastSaveAt = SystemClock.elapsedRealtime()
+        if (stopping != null) keepParking()
         if (!dirty && !force) return
         dirty = false
         val json = engine.save()
@@ -625,5 +662,8 @@ class RideController(context: Context) : Controller {
         const val AUTO_START_MS = 10_000L
         const val RIDING_KMH = 8f
         const val CREEP_KMH = 3f
+        /** Faster than anyone pushes a scooter about, slower than it ever rides. */
+        const val SLOW_KMH = 6f
+        const val PULL_A = 2f
     }
 }

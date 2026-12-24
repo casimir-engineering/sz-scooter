@@ -9,9 +9,9 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.LinearLayout
 import com.intuition.szscooter.R
 
-/** "Record everything" on the main screen. The whole row is the switch. */
+/** A setting with its explanation, such as "Record everything". The whole row is the switch. */
 @SuppressLint("ViewConstructor")
-class RecordRow(private val look: Look, change: (Boolean) -> Unit) : LinearLayout(look.context) {
+class RecordRow(private val look: Look, title: Int, hint: Int, change: (Boolean) -> Unit) : LinearLayout(look.context) {
     private var on = false
     private val knob = object : View(look.context) {
         private val line = look.linePaint().apply { strokeWidth = look.dp(2f) }
@@ -34,8 +34,8 @@ class RecordRow(private val look: Look, change: (Boolean) -> Unit) : LinearLayou
         setPadding(0, look.dp(8), 0, look.dp(8))
         background = look.pressable(null, look.ink)
         add(look.column().apply {
-            add(look.text(18f, look.semibold).apply { setText(R.string.record_everything) })
-            add(look.text(16f, look.medium, look.ink2).apply { setText(R.string.record_everything_hint) }, top = look.dp(3))
+            add(look.text(18f, look.semibold).apply { setText(title) })
+            add(look.text(16f, look.medium, look.ink2).apply { setText(hint) }, top = look.dp(3))
         }, width = 0, weight = 1f)
         add(knob, width = look.dp(54), height = look.dp(32), start = look.dp(16))
         isClickable = true; isFocusable = true

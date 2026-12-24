@@ -141,7 +141,8 @@ class AntScanner(private val context: Context) : BmsScanner {
         val name = (result.scanRecord?.deviceName ?: nameOf(result.device) ?: before?.name)?.trim().orEmpty()
         // The service the batteries talk through counts too: a battery can have been given any name.
         val offersService = result.scanRecord?.serviceUuids?.contains(SERVICE) == true
-        val ant = AntProtocol.isAntName(name) || offersService || before?.looksLikeAnt == true
+        // It says so only where the name cannot: motor controllers and other things offer the same service.
+        val ant = AntProtocol.isAntName(name) || (offersService && name.isEmpty()) || (before?.looksLikeAnt == true && name.isEmpty())
         if (name.isEmpty() && !ant) return
         if (ant && before?.looksLikeAnt != true) {
             val sent = result.scanRecord?.bytes?.dropLastWhile { it == 0.toByte() }?.joinToString("") { "%02x".format(it) }

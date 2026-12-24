@@ -5,6 +5,8 @@ import com.intuition.szscooter.R
 
 /** One finished ride. */
 class OneRideScreen(host: Host, private val startMs: Long) : PageScreen(host) {
+    private var map: RoadMap? = null
+
     init {
         val ride = host.controller.ride(startMs)
         title.text = fmt.moment(startMs)
@@ -14,6 +16,15 @@ class OneRideScreen(host: Host, private val startMs: Long) : PageScreen(host) {
                 profile.set(ride.trace)
                 body.add(profile, height = look.dp(230f * (0.8f + 0.2f * look.textScale)).toInt())
                 body.add(look.text(16f, look.medium, look.ink2).apply { setText(R.string.profile_hint) }, top = look.dp(12))
+                map = RoadMap(look, still = true).apply {
+                    contentDescription = look.str(R.string.map_open)
+                    isFocusable = true
+                    accessibilityDelegate = AsButton
+                    setOnClickListener { host.open("map:$startMs") }
+                    set(ride.trace, null)
+                    lookAt(ride.trace.map { it.lat to it.lon })
+                }
+                body.add(map!!, top = look.dp(20), height = look.dp(230))
             }
             val km = look.str(R.string.unit_km); val whKm = look.str(R.string.unit_wh_km); val kmh = look.str(R.string.unit_kmh)
             val moving = fmt.duration(ride.movingSeconds)
@@ -42,4 +53,8 @@ class OneRideScreen(host: Host, private val startMs: Long) : PageScreen(host) {
             body.add(look.button(R.string.delete_ride, Look.Kind.PLAIN) { host.deleteRide(startMs) }, top = look.dp(12))
         }
     }
+
+    override fun start() { map?.start() }
+    override fun stop() { map?.stop() }
+    override fun close() { map?.close() }
 }
