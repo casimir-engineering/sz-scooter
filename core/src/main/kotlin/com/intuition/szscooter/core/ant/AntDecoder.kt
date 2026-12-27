@@ -44,6 +44,10 @@ object AntDecoder {
         val fullAh = f.u32(50 + o) / 1e6f
         val leftAh = f.u32(54 + o) / 1e6f
         val totalAh = f.u32(58 + o) / 1e3f
+        val counts = f.bytes.size >= 108 + o
+        val outAh = if (counts) f.u32(96 + o) / 1e3 else 0.0
+        val inAh = if (counts) f.u32(100 + o) / 1e3 else 0.0
+        val counted = outAh > 0 || inAh > 0
         val flow = when (f.u8(7)) {
             1 -> Flow.IDLE
             2 -> Flow.CHARGING
@@ -72,6 +76,8 @@ object AntDecoder {
                 dischargeAllowed = out == 0x01 || out == CHARGER_CONNECTED,
                 chargeAllowed = into == 0x01 || into == WAITING,
                 problem = problem(out, into, flow == Flow.CHARGING),
+                outAh = outAh.takeIf { counted },
+                inAh = inAh.takeIf { counted },
             )
         }
     }

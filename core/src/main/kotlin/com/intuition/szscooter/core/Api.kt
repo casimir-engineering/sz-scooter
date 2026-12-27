@@ -27,6 +27,9 @@ data class BmsSample(
     val chargeAllowed: Boolean,
     /** Set when the board has cut the battery off or reports a fault. */
     val problem: BmsProblem? = null,
+    /** Lifetime Ah out of and into the battery. The board counts them also while the app is away; null when it does not. */
+    val outAh: Double? = null,
+    val inAh: Double? = null,
 )
 
 enum class BmsProblem { CELL_TOO_LOW, CELL_TOO_HIGH, TOO_MUCH_CURRENT, TOO_HOT, TOO_COLD, SHORT_CIRCUIT, SWITCHED_OFF, CELLS_UNEVEN, OTHER }
@@ -250,6 +253,8 @@ interface RideEngine {
     val lastRidingMs: Long
     /** True when the saved state it was given could not be used, wholly or in part. */
     val discardedSaved: Boolean
+    /** A new engine that was told the same about the battery and the riders, but has learned nothing yet. */
+    fun afresh(): RideEngine
     /** Everything learned, plus an unfinished ride, so nothing is lost if the phone stops the app. */
     fun save(): String
 }

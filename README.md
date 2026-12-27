@@ -64,8 +64,8 @@ to install it, never during a ride.
 
 The ANT app counts from the capacity written in the battery's settings, which is often more than the battery holds.
 SZ Scooter compares what goes out with how the voltage behaves, and learns the capacity from that. The first minutes
-are a rough estimate, and the light part of the bar shows how rough. It settles after one ride from nearly full to
-under a third.
+are a rough estimate, and the light part of the bar shows how rough. Every charge and every longer ride makes it more
+exact, also a charge while the app was closed: the battery itself counts what goes in and out.
 
 The kilometres left come from what your own rides used, uphill and downhill, alone and with a passenger.
 

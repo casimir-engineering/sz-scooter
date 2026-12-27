@@ -415,6 +415,12 @@ class RideEngineImpl(saved: String?, private val electric: Boolean) : RideEngine
 
     // ---------- Keeping it ----------
 
+    override fun afresh(): RideEngine = RideEngineImpl(null, electric).also {
+        (battery as? BatteryModelImpl)?.tell(it.battery)
+        it.people = people
+        it.peopleTold = peopleTold
+    }
+
     override fun save(): String = buildString {
         append("{\"v\":1,\"battery\":").append(RideJson.string(battery.save()))
         append(",\"consumption\":").append(RideJson.string(consumption.save()))

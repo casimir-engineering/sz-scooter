@@ -41,7 +41,7 @@ Top to bottom, one scrollable column, 20 dp sides:
 4. Where you parked: when and how far away, a still map (220 dp, 14 dp corners, the sign's line around it) with the
    last ride and a "P" sign at its end, and "Directions". Only once there is a parking spot. Tapping opens the map.
 5. Your battery: real capacity "31.4 Ah" against "45 Ah on the label", a "still learning" hint that says what helps
-   ("Ride from nearly full to under a third once, and this becomes exact") until learned >= 0.8, full-charge range,
+   ("Every charge and every longer ride makes this number more exact") until learned >= 0.8, full-charge range,
    weakest cell, temperature. Tapping opens the battery page with every cell as a small bar.
 6. Rides: list, newest first: date, people, km, Wh/km, climb; tapping opens the ride.
 

@@ -27,6 +27,9 @@ class BatteryModelImpl(saved: String?) : BatteryModel {
     private var labelUsed = 0.0
 
     private var lastMs = 0L
+    /** The board's lifetime counters at [lastMs], Ah; negative when it has none. */
+    private var lastOut = -1.0
+    private var lastIn = -1.0
     private var tempC = 25.0
     private var quietSeconds = 0.0
     private var cycles = 0.0
@@ -87,6 +90,8 @@ class BatteryModelImpl(saved: String?) : BatteryModel {
             settings.cellEmptyV.sane(0.5f, 5f) ?: this.settings.cellEmptyV,
             settings.nominalAh.sane(2f, 400f) ?: this.settings.nominalAh,
         )
+        // Its settings come after the first reading.
+        filter?.let { if (tops == 0.0) fullZ = min(fullZ, fullByLimit(it)) }
         limitsSeconds = Double.MAX_VALUE
         relabel()
     }
@@ -95,6 +100,12 @@ class BatteryModelImpl(saved: String?) : BatteryModel {
         ownerAh = ah.sane(2f, 400f)
         relabel()
         if (filter != null && estimate != null) publish()
+    }
+
+    /** Passes on what the board and the owner said, nothing of what was learned. */
+    internal fun tell(other: BatteryModel) {
+        other.onSettings(settings)
+        other.setNominalAh(ownerAh)
     }
 
     private fun Float?.sane(low: Float, high: Float) = this?.takeIf { it.isFinite() && it in low..high }
@@ -139,7 +150,12 @@ class BatteryModelImpl(saved: String?) : BatteryModel {
         var warm = 0.0
         var probes = 0
         for (t in sample.temperaturesC) if (t.isFinite() && t in -30f..90f) { warm += t; probes++ }
-        val temp = if (probes > 0) warm / probes else tempC
+        // Without probes the switches tell how cold it is, as long as they have not warmed up from riding.
+        val board = sample.mosTemperatureC?.toDouble()?.takeIf { it in -30.0..60.0 }
+        val opening = filter == null || (sample.timeMs - lastMs) / 1000.0 > GAP
+        val temp = if (probes > 0) warm / probes else if (board != null && (opening || board < tempC)) board else tempC
+        val out = sample.outAh ?: -1.0
+        val into = sample.inAh ?: -1.0
 
         val now = filter
         val chemistry = CellCurve.guess(mean, settings.chemistry, settings.cellFullV?.toDouble())
@@ -153,11 +169,19 @@ class BatteryModelImpl(saved: String?) : BatteryModel {
             when {
                 seconds < -5 -> resume(now, 3600.0, amps, mean, temp, sample.charging) // the clock was changed
                 seconds < 0.2 -> return
-                seconds > GAP -> resume(now, seconds, amps, mean, temp, sample.charging)
+                seconds > GAP -> {
+                    val went = out - lastOut
+                    val came = into - lastIn
+                    if (lastOut >= 0 && lastIn >= 0 && went >= 0 && came >= 0 && went + came < 5 + seconds / 36) {
+                        bridge(now, went, came, seconds, amps, mean, temp, sample.charging)
+                    } else resume(now, seconds, amps, mean, temp, sample.charging)
+                }
                 else -> run(now, seconds, amps, mean, temp, sample.charging)
             }
             lastMs = sample.timeMs
         }
+        lastOut = out
+        lastIn = into
 
         val f = filter ?: return // may be another one by now
         if (good == count && (spreadSeconds >= 5 || openSeconds == 0.0)) {
@@ -179,15 +203,15 @@ class BatteryModelImpl(saved: String?) : BatteryModel {
         spread = CellSpread(count)
         tempC = temp
         lastMs = timeMs
-        fullZ = 0.985
-        settings.cellFullV?.toDouble()?.let { full ->
-            // A pack kept below the usual voltage on purpose is full there.
-            if (full < curve.chargeV - 0.02 && full > curve.volts(0.85)) {
-                var z = 1.0
-                while (z > 0.85 && curve.volts(z) > full) z -= 0.005
-                fullZ = min(fullZ, z)
-            }
-        }
+        fullZ = min(0.985, fullByLimit(filter!!))
+    }
+
+    /** A pack the board keeps below the usual voltage is full there. */
+    private fun fullByLimit(f: ChargeFilter): Double {
+        val full = settings.cellFullV?.toDouble() ?: return 1.0
+        var z = 1.0
+        if (full < f.curve.chargeV - 0.02 && full > f.curve.volts(0.85)) while (z > 0.85 && f.curve.volts(z) > full) z -= 0.005
+        return z
     }
 
     private fun run(f: ChargeFilter, dt: Double, amps: Double, mean: Double, temp: Double, charging: Boolean) {
@@ -208,6 +232,20 @@ class BatteryModelImpl(saved: String?) : BatteryModel {
         val best = filter ?: f
         stand(best, dt, amps, charging)
         watchCharge(best, dt, amps, charging)
+    }
+
+    /** The board kept counting while the app was away, so there is no guessing what happened. */
+    private fun bridge(f: ChargeFilter, out: Double, into: Double, seconds: Double, amps: Double, mean: Double, temp: Double, charging: Boolean) {
+        tempC = temp
+        onCharger = charging || amps < -0.8
+        f.bridge(out, into, seconds, amps, mean, temp, quietSeconds > 15)
+        rival = null
+        cycles += out / f.capacityAh
+        openSeconds = 0.0
+        quietSeconds = 0.0
+        standSeconds = 0.0; standCount = 0
+        limitsSeconds = Double.MAX_VALUE
+        if (!onCharger && into > 0.1 * f.capacityAh && out < 0.03 * f.capacityAh) learnFull(f.z, false, unseen = true)
     }
 
     private fun resume(f: ChargeFilter, seconds: Double, amps: Double, mean: Double, temp: Double, charging: Boolean) {
@@ -392,6 +430,7 @@ class BatteryModelImpl(saved: String?) : BatteryModel {
                 "kind" to f?.curve?.chemistry?.name,
                 "cells" to spread.cells.toDouble(),
                 "time" to lastMs.toDouble(),
+                "counted" to doubleArrayOf(lastOut, lastIn),
                 "own" to doubleArrayOf(
                     labelUsed, tempC, quietSeconds, cycles, usualSq, usualAh, fullZ, shown, openSeconds,
                     chargePeakA, chargeLastA, topWait, tops,
@@ -421,6 +460,7 @@ class BatteryModelImpl(saved: String?) : BatteryModel {
         if (own[5] <= 0 || own[6] !in 0.8..1.1 || own[7] !in 0.0..100.0) return false
         lastMs = num("time")?.toLong() ?: return false
         showMs = lastMs
+        ChargeFilter.numbers(m["counted"], 2)?.let { lastOut = it[0]; lastIn = it[1] }
         labelUsed = own[0]; tempC = own[1]; quietSeconds = own[2]; cycles = own[3]
         usualSq = own[4]; usualAh = own[5]; fullZ = own[6]; shown = own[7]; openSeconds = own[8]
         chargePeakA = own[9]; chargeLastA = own[10]; topWait = own[11]; tops = own[12]
@@ -437,7 +477,7 @@ class BatteryModelImpl(saved: String?) : BatteryModel {
         rival = null
         spread = CellSpread(0)
         estimate = null
-        labelUsed = 0.0; lastMs = 0L; tempC = 25.0; quietSeconds = 0.0; cycles = 0.0
+        labelUsed = 0.0; lastMs = 0L; lastOut = -1.0; lastIn = -1.0; tempC = 25.0; quietSeconds = 0.0; cycles = 0.0
         usualSq = 14.0 * 14 * 3; usualAh = 14.0 * 3
         fullZ = 0.985; shown = -1.0; openSeconds = 0.0
         chargePeakA = 0.0; chargeLastA = 0.0; topWait = -1.0; tops = 0.0

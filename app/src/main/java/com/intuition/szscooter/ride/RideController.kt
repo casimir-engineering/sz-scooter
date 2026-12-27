@@ -28,6 +28,7 @@ import com.intuition.szscooter.core.GpsFix
 import com.intuition.szscooter.core.Models
 import com.intuition.szscooter.core.RideEngine
 import com.intuition.szscooter.core.RideSummary
+import com.intuition.szscooter.core.ant.CurrentSign
 import com.intuition.szscooter.Clock
 import com.intuition.szscooter.bms.Bluetooth
 import com.intuition.szscooter.record.ConnectionLog
@@ -496,6 +497,36 @@ class RideController(context: Context) : Controller {
         }
     }
 
+    /** After an update that learns better, the battery and the consumption are learned again from the recorded rides, once. */
+    private fun learnAgain() {
+        if (settings.learnedBy >= LEARNING) return
+        val address = settings.address
+        val book = books.getValue(Vehicle.SCOOTER)
+        val all = book.store.rides().sortedBy { it.startMs }
+        val recorded = all.filter { book.recordings.has(it.startMs) }
+        // What was learned on rides without a recording would be lost.
+        val enough = address != null && recorded.isNotEmpty() && recorded.last() === all.last() && recorded.sumOf { it.km.toDouble() } > 0.9 * all.sumOf { it.km.toDouble() }
+        if (!enough) { settings.learnedBy = LEARNING; return }
+        if (riding) return
+        val fresh = (if (vehicle == Vehicle.SCOOTER) engine else Models.engine(book.store.readEngine(address))).afresh()
+        exportWorker.execute {
+            val done = try {
+                // With a second battery nobody can tell which ride was on which.
+                val sign = CurrentSign()
+                if (book.store.engines().keys.filterNotNull().size == 1) { recorded.forEach { book.recordings.relive(it, fresh, sign) }; fresh.state.battery != null } else false
+            } catch (e: Exception) { Log.w(TAG, "Could not learn again", e); false }
+            main.post {
+                if (riding || settings.address != address) return@post // at the next launch
+                settings.learnedBy = LEARNING
+                if (!done) return@post
+                note("learned again from ${recorded.size} rides")
+                fresh.setPeople(settings.people)
+                if (vehicle == Vehicle.SCOOTER) { engine = fresh; dirty = true; save(force = true); changed() }
+                else book.store.writeEngine(address, fresh.save())
+            }
+        }
+    }
+
     override fun rides(): List<RideSummary> = store.rides()
     override fun ride(startMs: Long): RideSummary? = store.ride(startMs)
     override fun deleteRide(startMs: Long) {
@@ -731,10 +762,13 @@ class RideController(context: Context) : Controller {
         resumeUnfinishedRide()
         lookUpVolts()
         redrawOldRides()
+        learnAgain()
     }
 
     private companion object {
         const val TAG = "SzScooterRide"
+        /** 1: with the board's own Ah counters, 0.8. */
+        const val LEARNING = 1
         const val NOTIFY_GAP_MS = 250L
         const val LINGER_MS = 30_000L
         const val SAVE_EVERY_MS = 15_000L

@@ -143,7 +143,9 @@ internal class ChargeFilter(val curve: CellCurve, labelAh: Double, labelSigma: D
     private fun observe(i: Double, v: Double, jump: Double, om: Double, dt: Double) {
         // Where the curve is steep, a hair's breadth of charge is many millivolts: do not take the voltage at its word.
         val steep = max(0.0, slope(x[Z]) - 1.3)
-        val noise = sq(0.002) + sq(0.05 * i * om * x[R]) + sq(0.3 * jump * om * x[R]) + 30 * sq(0.01 * steep)
+        val noise = sq(0.002) + sq(0.05 * i * om * x[R]) + sq(0.3 * jump * om * x[R]) + 30 * sq(0.01 * steep) +
+            // How a loaded battery sags is known only roughly, and wrong the same way for minutes on end.
+            150 * sq(0.1 * load * om * (x[R] + x[K]))
         // When the charge is wide open the curve is far from straight: find the best point first, then linearise there.
         val at = if (p[Z * N + Z] > sq(0.03)) likeliest(i, v, om, noise) else x[Z]
         val err = linearise(at, i, v, om)
@@ -292,6 +294,30 @@ internal class ChargeFilter(val curve: CellCurve, labelAh: Double, labelSigma: D
         return fresh
     }
 
+    /**
+     * First reading after a gap during which the board went on counting: [out] Ah left and [into] Ah came in. How far
+     * the rest voltage moved for that many Ah is what tells the capacity best, above all after a charge.
+     */
+    fun bridge(out: Double, into: Double, seconds: Double, i: Double, v: Double, tempC: Double, parked: Boolean) {
+        val sag = load * ohmUnit * shape(x[Z], tempC) * x[K]
+        settle(seconds, tempC)
+        if (!parked && seconds < 3600) { add(V1, sq(0.3 * sag * F1)); add(V2, sq(0.3 * sag * F2)) }
+        val hours = seconds / 3600
+        val gone = out - into + DRAIN * hours
+        for (c in 0 until N) p[Z * N + c] -= gone * p[U * N + c]
+        for (r in 0 until N) p[r * N + Z] -= gone * p[r * N + U]
+        x[Z] -= gone * x[U]
+        add(Z, sq(0.003) + sq(x[U]) * (sq(METER * (out + into)) + sq(DRAIN_SIGMA * hours)))
+        val om = ohmUnit * shape(x[Z], tempC)
+        // For hours after a charge the voltage stays a little high.
+        val high = 0.005 * min(1.0, into * x[U] / 0.1)
+        val noise = sq(0.002) + sq(high) + sq(0.25 * i * om * (x[R] + x[K]))
+        lastI = i; lastV = v
+        oddSeconds = 0.0
+        score = 0.0
+        correct(linearise(if (zSigma > 0.03) likeliest(i, v, om, noise) else x[Z], i, v, om), noise)
+    }
+
     private fun reopen(err: Double, i: Double, v: Double, om: Double, noise: Double) {
         if (err > 0) forgetCharge(max(0.93, x[Z]), 0.22) else forgetCharge(max(x[Z] - 0.2, 0.1), 0.25)
         val e = linearise(likeliest(i, v, om, noise), i, v, om)
@@ -369,6 +395,11 @@ internal class ChargeFilter(val curve: CellCurve, labelAh: Double, labelSigma: D
         private const val F1 = 0.4
         private const val F2 = 0.5
         private const val D = 0.015
+        /** Doubt about the scale of the board's Ah counters. */
+        private const val METER = 0.03
+        /** What a parked scooter and its board draw, too little for the counters to see, A. */
+        private const val DRAIN = 0.035
+        private const val DRAIN_SIGMA = 0.025
 
         fun cold(tempC: Double) = exp(2000 * (1 / (tempC.coerceIn(-20.0, 60.0) + 273.15) - 1 / 298.15))
         fun sq(v: Double) = v * v

@@ -202,11 +202,12 @@ class ConsumptionModelImpl(saved: String?) : ConsumptionModel {
         const val HABIT_PRIOR_M = 2_000.0
 
         /** v^2 (m2/s2), climb, descent and seconds per metre in a hilly city. */
-        val HABIT_PRIOR = doubleArrayOf(115.0, 0.010, 0.010, 0.13)
+        val HABIT_PRIOR = doubleArrayOf(90.0, 0.010, 0.010, 0.13)
 
-        // One person: 100 kg of scooter plus 70 kg, rolling 0.018 and stop-and-go, CdA 0.7 m2, motor and controller 80 %.
-        val ONE = doubleArrayOf(0.0125, 1.5e-4, 0.45, 0.15, 0.006)
-        val ONE_ERROR = doubleArrayOf(0.35, 0.35, 0.25, 0.50, 0.50)
+        // One person: 100 kg of scooter plus 70 kg, CdA 0.7 m2, motor and controller 80 %. The first is rolling and all the
+        // stopping and starting of a city; scooters differ most in that one, from 10 to 40 Wh/km.
+        val ONE = doubleArrayOf(0.022, 1.5e-4, 0.45, 0.15, 0.006)
+        val ONE_ERROR = doubleArrayOf(0.60, 0.35, 0.25, 0.50, 0.50)
         /** Two against one: about 235 kg against 170, a little more air, the same electronics. */
         val RATIO = doubleArrayOf(1.36, 1.06, 1.36, 1.36, 1.0)
         /** The passenger's own weight is not known: this part of the error is shared by all that goes with mass. */

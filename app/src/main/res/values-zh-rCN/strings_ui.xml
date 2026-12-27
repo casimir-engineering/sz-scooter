@@ -61,7 +61,7 @@
     <string name="start_ride">开始骑行</string>
     <string name="your_battery">你的电池</string>
     <string name="label_says">标称 %1$s Ah</string>
-    <string name="learning">还在学习中。从接近满电一次骑到三分之一以下，这个数字就准了。</string>
+    <string name="learning">还在学习中。每次充电、每次骑得远一些，这个数字都会更准。</string>
     <string name="full_charge">充满电能骑</string>
     <string name="weakest_cell">最弱的电芯</string>
     <string name="weakest_value">第 %1$d 节，低 %2$s V</string>

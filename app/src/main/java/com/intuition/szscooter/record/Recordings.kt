@@ -5,8 +5,14 @@ import android.provider.Settings
 import android.util.Log
 import com.intuition.szscooter.LastVolts
 import com.intuition.szscooter.Vehicle
+import com.intuition.szscooter.core.BmsSample
+import com.intuition.szscooter.core.GpsFix
+import com.intuition.szscooter.core.RideEngine
 import com.intuition.szscooter.core.RideSummary
 import com.intuition.szscooter.core.Volts
+import com.intuition.szscooter.core.ant.AntDecoder
+import com.intuition.szscooter.core.ant.AntFrames
+import com.intuition.szscooter.core.ant.CurrentSign
 import com.intuition.szscooter.core.record.BlockFile
 import com.intuition.szscooter.core.record.BlockInfo
 import com.intuition.szscooter.core.record.Csv
@@ -109,6 +115,33 @@ internal class Recordings(private val context: Context, vehicle: Vehicle) {
         val drawn = if (ride.trace.any { it.watts != null }) ride else Regen.retrace(ride, fixes.sortedBy { it.timeMs }, power) ?: ride
         val peaked = if (drawn.maxWatts == null && power.isNotEmpty()) Regen.peaks(drawn, power) else drawn
         return if (peaked.startVolts == null) withVolts(peaked) else peaked
+    }
+
+    /** Not on the main thread. Lets [engine] live through a recorded ride once more, as it was heard on the road. */
+    fun relive(ride: RideSummary, engine: RideEngine, sign: CurrentSign) {
+        val heard = ArrayList<Pair<Long, () -> Unit>>()
+        val frames = AntFrames()
+        rows(ride.startMs, Stream.MESSAGES, "time_ms", "direction", "hex") { v ->
+            val time = v[0]?.toLongOrNull() ?: return@rows
+            val hex = v[2]?.takeIf { v[1] == "received" && it.length % 2 == 0 } ?: return@rows
+            val bytes = try { ByteArray(hex.length / 2) { hex.substring(2 * it, 2 * it + 2).toInt(16).toByte() } } catch (_: NumberFormatException) { return@rows }
+            for (frame in frames.feed(bytes)) {
+                val status = AntDecoder.status(frame, time) ?: continue
+                heard += time to { val sample: BmsSample = status.sample(sign.outgoing(status.rawA, status.flow)); engine.onBms(sample) }
+            }
+        }
+        rows(ride.startMs, Stream.GPS, "time_ms", "latitude_deg", "longitude_deg", "accuracy_m", "speed_m_s",
+            "altitude_sea_level_m", "altitude_sea_level_accuracy_m", "altitude_ellipsoid_m", "altitude_ellipsoid_accuracy_m") { v ->
+            val sea = v[5]?.toDoubleOrNull()
+            val fix = GpsFix(v[0]?.toLongOrNull() ?: return@rows, v[1]?.toDoubleOrNull() ?: return@rows, v[2]?.toDoubleOrNull() ?: return@rows,
+                v[3]?.toFloatOrNull() ?: 100f, v[4]?.toFloatOrNull(), sea ?: v[7]?.toDoubleOrNull(), (if (sea != null) v[6] else v[8])?.toFloatOrNull())
+            heard += fix.timeMs to { engine.onGps(fix) }
+        }
+        if (heard.isEmpty()) return
+        engine.startRide(ride.startMs, ride.people)
+        heard.filter { it.first <= ride.endMs }.sortedBy { it.first }.forEach { it.second() }
+        engine.endRide(ride.endMs)
+        engine.onBmsLost(ride.endMs)
     }
 
     /** Not on the main thread. The last voltages in the recording of a ride. */

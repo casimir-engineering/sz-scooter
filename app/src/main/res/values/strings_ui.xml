@@ -65,7 +65,7 @@
     <string name="start_ride">Start ride</string>
     <string name="your_battery">Your battery</string>
     <string name="label_says">%1$s Ah on the label</string>
-    <string name="learning">Still learning. Ride from nearly full to under a third once, and this number settles.</string>
+    <string name="learning">Still learning. Every charge and every longer ride makes this number more exact.</string>
     <string name="full_charge">A full charge takes you</string>
     <string name="weakest_cell">Weakest cell</string>
     <string name="weakest_value">No. %1$d, %2$s V low</string>

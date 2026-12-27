@@ -7,6 +7,9 @@ floating window over other apps (picture-in-picture).
 
 ## Rules
 
+- The board's percentage and remaining Ah are guesses that jump, also at rest. Its lifetime counters (Ah out, Ah in) are
+  exact: they carry the estimate over the time the app was away (`ChargeFilter.bridge`).
+- When learning changes, raise `LEARNING` in `RideController`: the app then learns again from the recorded rides, once.
 - `core/.../Api.kt` and `app/.../Contract.kt` are the contract between the parts.
 - Never write anything to the battery board. Only the read requests and the password login are allowed.
 - The network is for the map (OpenFreeMap, `ui/RoadMap.kt` and `PlaceFinder.kt`) and updates (`update/`) only. Nothing about a ride, a place

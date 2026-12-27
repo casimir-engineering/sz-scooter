@@ -50,6 +50,11 @@ internal class RideSettings(context: Context) {
         get() = prefs.getBoolean("voltsLookedUp", false)
         set(value) = prefs.edit { putBoolean("voltsLookedUp", value) }
 
+    /** Which way of learning from rides the battery's state comes from. */
+    var learnedBy: Int
+        get() = prefs.getInt("learnedBy", 0)
+        set(value) = prefs.edit { putInt("learnedBy", value) }
+
     var lastVolts: LastVolts?
         get() = prefs.getString("last_volts", null)?.split(',')?.let { p ->
             LastVolts(p[0].toLongOrNull() ?: return@let null, p.getOrNull(1)?.toFloatOrNull() ?: return@let null,
