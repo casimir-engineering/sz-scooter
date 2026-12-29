@@ -45,6 +45,11 @@ internal class RideSettings(context: Context) {
         get() = prefs.getBoolean("voltsKept", false)
         set(value) = prefs.edit { putBoolean("voltsKept", value) }
 
+    /** Older rides have the altitude at their start put right. */
+    var startsLevelled: Boolean
+        get() = prefs.getBoolean("startsLevelled", false)
+        set(value) = prefs.edit { putBoolean("startsLevelled", value) }
+
     /** The last voltages have been looked up in the recordings, from before the app kept them by themselves. */
     var voltsLookedUp: Boolean
         get() = prefs.getBoolean("voltsLookedUp", false)

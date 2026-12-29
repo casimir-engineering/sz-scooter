@@ -1,6 +1,7 @@
 package com.intuition.szscooter.core.ride
 
 import com.intuition.szscooter.core.BmsSample
+import com.intuition.szscooter.core.GpsFix
 import com.intuition.szscooter.core.RideProgress
 import com.intuition.szscooter.core.RideSummary
 import com.intuition.szscooter.core.TracePoint
@@ -132,6 +133,19 @@ internal class OpenRide(val startMs: Long, private val electric: Boolean) {
         if (meters - before.meters > 3) put(altitude, null, 0f, lat, lon)
     }
 
+    /** Puts the altitude at the start right. Returns by how much it changed at a distance from the start. */
+    fun settleStart(fixes: List<GpsFix>, parked: TracePoint?): (Double) -> Float {
+        val right = StartHeight.settle(trace, fixes, parked) ?: return { 0f }
+        val moved = trace.zip(right.trace) { a, b -> a.meters to (b.altitudeM ?: 0f) - (a.altitudeM ?: 0f) }
+        climb = (climb + right.climb).coerceAtLeast(0.0)
+        descent = (descent + right.descent).coerceAtLeast(0.0)
+        mark?.let { it[5] = (it[5] + right.climb).coerceAtLeast(0.0); it[6] = (it[6] + right.descent).coerceAtLeast(0.0) }
+        trace.clear()
+        traceJson.setLength(0)
+        right.trace.forEach(::add)
+        return { at -> moved.lastOrNull { it.first <= at + 1 }?.second ?: 0f }
+    }
+
     private fun add(p: TracePoint) {
         trace.add(p)
         shared = null
@@ -169,6 +183,8 @@ internal class OpenRide(val startMs: Long, private val electric: Boolean) {
         val sa = a.seconds ?: 0f; val sb = b.seconds ?: 0f
         return if (sa + sb > 0) (wa * sa + wb * sb) / (sa + sb) else (wa + wb) / 2
     }
+
+    val end: TracePoint? get() = trace.lastOrNull()
 
     private fun points() = shared ?: trace.toList().also { shared = it }
 

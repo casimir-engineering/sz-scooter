@@ -14,3 +14,7 @@ The typeface is [Barlow Semi Condensed](https://github.com/jpt/barlow) by Jeremy
 The map is drawn by [MapLibre Native](https://github.com/maplibre/maplibre-native), BSD 2-Clause License, with streets
 from [OpenFreeMap](https://openfreemap.org) in the [OpenMapTiles](https://openmaptiles.org) schema. The map data, and the
 border in `Directions.kt`, are © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, ODbL.
+
+The rest voltages of particular cells come from the parameter sets collected in
+[PyBaMM](https://github.com/pybamm-team/PyBaMM), BSD 3-Clause License: Mohtat 2020, Chen 2020, O'Regan 2022, Kim 2011 and
+Ecker 2015.

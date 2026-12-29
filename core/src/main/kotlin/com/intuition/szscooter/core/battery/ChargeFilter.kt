@@ -318,6 +318,21 @@ internal class ChargeFilter(val curve: CellCurve, labelAh: Double, labelSigma: D
         correct(linearise(if (zSigma > 0.03) likeliest(i, v, om, noise) else x[Z], i, v, om), noise)
     }
 
+    /** The same battery seen as another kind of cell, or as the same one better known: charge and capacity start from [fit]. */
+    fun refit(kind: CellCurve, fit: RestLog.Fit): ChargeFilter {
+        val t = ChargeFilter(kind, 1.0, 1.0)
+        for (a in V1..K) if (a != U) {
+            t.x[a] = x[a]
+            for (b in V1..K) if (b != U) t.p[a * N + b] = p[a * N + b]
+        }
+        t.x[Z] = fit.charge; t.x[U] = fit.perAh
+        t.p[Z * N + Z] = fit.varCharge; t.p[U * N + U] = fit.varPerAh
+        t.p[Z * N + U] = fit.cov; t.p[U * N + Z] = fit.cov
+        t.ohmUnit = ohmUnit; t.flow = flow; t.load = load
+        t.lastI = lastI; t.lastV = lastV; t.floor = floor
+        return t
+    }
+
     private fun reopen(err: Double, i: Double, v: Double, om: Double, noise: Double) {
         if (err > 0) forgetCharge(max(0.93, x[Z]), 0.22) else forgetCharge(max(x[Z] - 0.2, 0.1), 0.25)
         val e = linearise(likeliest(i, v, om, noise), i, v, om)
@@ -398,8 +413,8 @@ internal class ChargeFilter(val curve: CellCurve, labelAh: Double, labelSigma: D
         /** Doubt about the scale of the board's Ah counters. */
         private const val METER = 0.03
         /** What a parked scooter and its board draw, too little for the counters to see, A. */
-        private const val DRAIN = 0.035
-        private const val DRAIN_SIGMA = 0.025
+        const val DRAIN = 0.018
+        const val DRAIN_SIGMA = 0.012
 
         fun cold(tempC: Double) = exp(2000 * (1 / (tempC.coerceIn(-20.0, 60.0) + 273.15) - 1 / 298.15))
         fun sq(v: Double) = v * v

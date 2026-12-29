@@ -7,6 +7,7 @@ import com.intuition.szscooter.core.ride.RideJson.num
 import com.intuition.szscooter.core.ride.RideJson.nums
 import com.intuition.szscooter.core.ride.SegmentCutter
 import com.intuition.szscooter.core.ride.SpeedMeter
+import com.intuition.szscooter.core.ride.StartHeight
 import com.intuition.szscooter.core.ride.metersBetween
 import kotlin.math.exp
 
@@ -14,7 +15,13 @@ class RideEngineImpl(saved: String?, private val electric: Boolean) : RideEngine
     override val discardedSaved: Boolean
     private val battery: BatteryModel
     private val consumption: ConsumptionModelImpl
-    private val altitude = Models.altitude()
+    private val altitude = AltitudeTrackerImpl()
+    /** The fixes since the ride began, until the altitude there is known for good; then null. */
+    private var opening: ArrayList<GpsFix>? = null
+    /** Where the last ride ended. */
+    private var parked: TracePoint? = null
+    /** What the first stretches of the ride taught, and the metre each ended at, held back until then. */
+    private val held = ArrayList<Pair<Double, Segment>>()
     private val meter = SpeedMeter()
     private val cutter = SegmentCutter()
 
@@ -250,8 +257,10 @@ class RideEngineImpl(saved: String?, private val electric: Boolean) : RideEngine
         }
         owed = Owed.NOTHING
         lastFix = fix
+        if (ride != null) opening?.add(fix)
         ride?.let {
             it.trace(altitude.altitudeM, if (electric && it.meters < 200) usualWhPerKm().toFloat() else null, kmh(), fix.lat, fix.lon)
+            if (opening != null && (it.meters > StartHeight.KNOWN || opening!!.size > MOST_FIXES)) settleStart()
             followRide(it, fix)
         }
         cached = null
@@ -284,7 +293,21 @@ class RideEngineImpl(saved: String?, private val electric: Boolean) : RideEngine
     private fun whAt(timeMs: Long) =
         if (lastBmsMs == NEVER) spentWh else spentWh + lastW * (timeMs - lastBmsMs).coerceIn(-GAP_MS, GAP_MS) / 3_600_000.0
 
+    private fun settleStart() {
+        val fixes = opening ?: return
+        opening = null
+        val moved = ride?.takeUnless { altitude.byPressure }?.settleStart(fixes, parked)
+        for ((end, s) in held) {
+            val both = minOf(s.climbM, s.descentM)
+            val gained = s.climbM - s.descentM + if (moved == null) 0f else moved(end) - moved(end - s.meters)
+            learn(s.copy(climbM = both + maxOf(gained, 0f), descentM = both + maxOf(-gained, 0f)))
+        }
+        held.clear()
+    }
+
     private fun learn(segment: Segment) {
+        val meters = ride?.meters
+        if (opening != null && meters != null) { held += meters to segment; return }
         // Outside a ride, who is aboard is only what was said last time.
         if (ride == null && !peopleTold) return
         consumption.learn(segment, if (ride != null) 1.0 else 0.3)
@@ -304,6 +327,8 @@ class RideEngineImpl(saved: String?, private val electric: Boolean) : RideEngine
         recent.clear()
         window.clear()
         glided.fill(Double.NaN)
+        opening = ArrayList()
+        held.clear()
         ride = OpenRide(timeMs, electric).also { r -> r.startPercent = battery.estimate?.percent; sample?.let(r::volts) }
         lastRidingMs = timeMs
         anchor = lastFix
@@ -329,12 +354,14 @@ class RideEngineImpl(saved: String?, private val electric: Boolean) : RideEngine
         val r = ride ?: return null
         val at = lastFix?.timeMs ?: now
         cutter.cut(at, whAt(at), speed, people)?.let(::learn)
+        settleStart()
         ride = null
         lastMoveMs = timeMs
         // Without the battery the last stretch may have been on foot, or in a lift, or on a bus.
         val silent = lastBmsMs == NEVER || now - lastBmsMs > BRIDGE_MS
         if (silent && (heardInRide || timeMs < now - BRIDGE_MS)) r.backToMark()
         else lastFix?.let { r.arrive(altitude.altitudeM, it.lat, it.lon) }
+        if (r.meters >= 100) parked = r.end
         changed()
         battery.estimate?.let { e ->
             // The first reading of a battery can still be settling when a ride starts. If the ride then seems to have
@@ -426,6 +453,10 @@ class RideEngineImpl(saved: String?, private val electric: Boolean) : RideEngine
         append(",\"consumption\":").append(RideJson.string(consumption.save()))
         append(",\"people\":").append(people)
         append(",\"told\":").append(peopleTold)
+        parked?.let { p ->
+            append(",\"parked\":[").append(RideJson.number(p.lat, 6)).append(',').append(RideJson.number(p.lon, 6)).append(',')
+                .append(RideJson.number(p.altitudeM?.toDouble(), 1)).append(']')
+        }
         ride?.let { r ->
             append(",\"ride\":").append(r.save())
             append(",\"riding\":[").append(lastRidingMs).append(',').append(if (heardInRide) 1 else 0).append(',')
@@ -445,6 +476,7 @@ class RideEngineImpl(saved: String?, private val electric: Boolean) : RideEngine
     private fun restore(o: Map<*, *>) {
         people = (o["people"].num()?.toInt() ?: 1).coerceIn(1, 2)
         peopleTold = o["told"] == true
+        o["parked"].nums(3)?.let { parked = TracePoint(0f, it[2].toFloat(), 0f, 0f, it[0], it[1]) }
         val r = OpenRide.restore(o["ride"], electric) ?: return
         ride = r
         val riding = o["riding"].nums(3)
@@ -473,6 +505,8 @@ class RideEngineImpl(saved: String?, private val electric: Boolean) : RideEngine
         const val NEVER = Long.MIN_VALUE
         /** Longer than this without a reading is a gap. */
         const val GAP_MS = 5_000L
+        /** An hour at the start without getting anywhere: enough. */
+        const val MOST_FIXES = 3600
         const val GLIDE_M = 1500.0
         /** A battery gap up to this long is filled in from the road covered. */
         const val BRIDGE_MS = 60_000L

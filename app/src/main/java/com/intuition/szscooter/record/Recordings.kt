@@ -9,10 +9,12 @@ import com.intuition.szscooter.core.BmsSample
 import com.intuition.szscooter.core.GpsFix
 import com.intuition.szscooter.core.RideEngine
 import com.intuition.szscooter.core.RideSummary
+import com.intuition.szscooter.core.TracePoint
 import com.intuition.szscooter.core.Volts
 import com.intuition.szscooter.core.ant.AntDecoder
 import com.intuition.szscooter.core.ant.AntFrames
 import com.intuition.szscooter.core.ant.CurrentSign
+import com.intuition.szscooter.core.ride.StartHeight
 import com.intuition.szscooter.core.record.BlockFile
 import com.intuition.szscooter.core.record.BlockInfo
 import com.intuition.szscooter.core.record.Csv
@@ -117,6 +119,26 @@ internal class Recordings(private val context: Context, vehicle: Vehicle) {
         return if (peaked.startVolts == null) withVolts(peaked) else peaked
     }
 
+    /** Not on the main thread. The ride with the altitude at its start put right; [parked] is where the one before it ended. */
+    fun levelled(ride: RideSummary, parked: TracePoint?): RideSummary {
+        // With a barometer it was right from the beginning.
+        if (parts(ride.startMs).any { part -> BlockFile(part).use { f -> f.places.any { it.info.stream == Stream.PRESSURE } } }) return ride
+        val right = StartHeight.settle(ride.trace, fixes(ride.startMs), parked) ?: return ride
+        return ride.copy(trace = right.trace, climbM = (ride.climbM + right.climb).coerceAtLeast(0.0).toFloat(),
+            descentM = (ride.descentM + right.descent).coerceAtLeast(0.0).toFloat())
+    }
+
+    private fun fixes(rideMs: Long): List<GpsFix> {
+        val fixes = ArrayList<GpsFix>()
+        rows(rideMs, Stream.GPS, "time_ms", "latitude_deg", "longitude_deg", "accuracy_m", "speed_m_s",
+            "altitude_sea_level_m", "altitude_sea_level_accuracy_m", "altitude_ellipsoid_m", "altitude_ellipsoid_accuracy_m") { v ->
+            val sea = v[5]?.toDoubleOrNull()
+            fixes += GpsFix(v[0]?.toLongOrNull() ?: return@rows, v[1]?.toDoubleOrNull() ?: return@rows, v[2]?.toDoubleOrNull() ?: return@rows,
+                v[3]?.toFloatOrNull() ?: 100f, v[4]?.toFloatOrNull(), sea ?: v[7]?.toDoubleOrNull(), (if (sea != null) v[6] else v[8])?.toFloatOrNull())
+        }
+        return fixes.sortedBy { it.timeMs }
+    }
+
     /** Not on the main thread. Lets [engine] live through a recorded ride once more, as it was heard on the road. */
     fun relive(ride: RideSummary, engine: RideEngine, sign: CurrentSign) {
         val heard = ArrayList<Pair<Long, () -> Unit>>()
@@ -130,13 +152,7 @@ internal class Recordings(private val context: Context, vehicle: Vehicle) {
                 heard += time to { val sample: BmsSample = status.sample(sign.outgoing(status.rawA, status.flow)); engine.onBms(sample) }
             }
         }
-        rows(ride.startMs, Stream.GPS, "time_ms", "latitude_deg", "longitude_deg", "accuracy_m", "speed_m_s",
-            "altitude_sea_level_m", "altitude_sea_level_accuracy_m", "altitude_ellipsoid_m", "altitude_ellipsoid_accuracy_m") { v ->
-            val sea = v[5]?.toDoubleOrNull()
-            val fix = GpsFix(v[0]?.toLongOrNull() ?: return@rows, v[1]?.toDoubleOrNull() ?: return@rows, v[2]?.toDoubleOrNull() ?: return@rows,
-                v[3]?.toFloatOrNull() ?: 100f, v[4]?.toFloatOrNull(), sea ?: v[7]?.toDoubleOrNull(), (if (sea != null) v[6] else v[8])?.toFloatOrNull())
-            heard += fix.timeMs to { engine.onGps(fix) }
-        }
+        for (fix in fixes(ride.startMs)) heard += fix.timeMs to { engine.onGps(fix) }
         if (heard.isEmpty()) return
         engine.startRide(ride.startMs, ride.people)
         heard.filter { it.first <= ride.endMs }.sortedBy { it.first }.forEach { it.second() }

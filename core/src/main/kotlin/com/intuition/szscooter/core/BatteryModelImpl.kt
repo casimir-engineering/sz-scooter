@@ -4,6 +4,7 @@ import com.intuition.szscooter.core.battery.BatteryJson
 import com.intuition.szscooter.core.battery.CellCurve
 import com.intuition.szscooter.core.battery.CellSpread
 import com.intuition.szscooter.core.battery.ChargeFilter
+import com.intuition.szscooter.core.battery.RestLog
 import com.intuition.szscooter.core.battery.ChargeFilter.Companion.sq
 import kotlin.math.abs
 import kotlin.math.exp
@@ -30,6 +31,9 @@ class BatteryModelImpl(saved: String?) : BatteryModel {
     /** The board's lifetime counters at [lastMs], Ah; negative when it has none. */
     private var lastOut = -1.0
     private var lastIn = -1.0
+    private val rests = RestLog()
+    /** Which of the [CellCurve.kinds] the battery's cells are like. */
+    private var kind = 0
     private var tempC = 25.0
     private var quietSeconds = 0.0
     private var cycles = 0.0
@@ -66,8 +70,6 @@ class BatteryModelImpl(saved: String?) : BatteryModel {
     private var limitsSeconds = Double.MAX_VALUE
     private var emptyZ = 0.02
     private var weakest = 0
-    /** Part of the average cell's charge that the smallest cell lets out, from entirely full to entirely empty. */
-    private var usable = 1.0
     private val energy = DoubleArray(STEPS + 1)
     private val grad = DoubleArray(ChargeFilter.N)
 
@@ -157,6 +159,7 @@ class BatteryModelImpl(saved: String?) : BatteryModel {
         val out = sample.outAh ?: -1.0
         val into = sample.inAh ?: -1.0
 
+        val awayMs = sample.timeMs - lastMs
         val now = filter
         val chemistry = CellCurve.guess(mean, settings.chemistry, settings.cellFullV?.toDouble())
         val wrong = now != null && now.curve.chemistry != chemistry &&
@@ -180,6 +183,8 @@ class BatteryModelImpl(saved: String?) : BatteryModel {
             }
             lastMs = sample.timeMs
         }
+        if (out < lastOut || into < lastIn) rests.clear() // counting anew
+        if (out >= 0 && into >= 0 && openSeconds == 0.0 && abs(amps) < 1) rest(sample.timeMs, out, into, mean, awayMs, into - lastIn)
         lastOut = out
         lastIn = into
 
@@ -248,6 +253,26 @@ class BatteryModelImpl(saved: String?) : BatteryModel {
         if (!onCharger && into > 0.1 * f.capacityAh && out < 0.03 * f.capacityAh) learnFull(f.z, false, unseen = true)
     }
 
+    /** The first reading after a while off the road is a rest voltage. */
+    private fun rest(timeMs: Long, out: Double, into: Double, mean: Double, awayMs: Long, came: Double) {
+        val f = filter ?: return
+        val hours = awayMs / 3_600_000.0
+        val first = lastOut < 0
+        if (!first && hours < 0.5) return
+        // It settles for an hour or so after a ride, and longer after a charge.
+        val doubt = if (first) 0.008 else
+            0.002 + 0.004 * exp(-hours) + 0.005 * min(1.0, came / f.capacityAh / 0.1) * exp(-hours / 6)
+        rests.add(out - into, timeMs / 3_600_000.0, mean, doubt)
+        val kinds = CellCurve.kinds(f.curve.chemistry)
+        val fit = rests.fit(kinds, nominal() ?: 30.0, labelSigma()) ?: return
+        // "Full" is a voltage, so it is another charge on another curve.
+        if (fit.kind != kind) fullZ = kinds[fit.kind].chargeAt(f.rest(fullZ)).coerceIn(0.8, 1.05)
+        kind = fit.kind
+        filter = f.refit(kinds[kind], fit)
+        rival = null
+        limitsSeconds = Double.MAX_VALUE
+    }
+
     private fun resume(f: ChargeFilter, seconds: Double, amps: Double, mean: Double, temp: Double, charging: Boolean) {
         tempC = temp
         onCharger = charging || amps < -0.8
@@ -303,6 +328,9 @@ class BatteryModelImpl(saved: String?) : BatteryModel {
     private fun learnFull(at: Double, done: Boolean, unseen: Boolean = false) {
         val z = at.coerceAtMost(1.03)
         if (z < 0.85) return // unplugged early
+        // Whoever stops charging well below what the board allows does so on purpose: that is not "full".
+        val f = filter ?: return
+        settings.cellFullV?.let { if (z < fullZ && f.rest(z) < min(it.toDouble(), f.curve.chargeV) - 0.05) return }
         if (!done && z < fullZ) {
             // Perhaps unplugged early, perhaps this charger always stops here: only many of these in a row count.
             fullZ += (if (unseen) 0.25 else 0.08) * (z - fullZ)
@@ -330,13 +358,10 @@ class BatteryModelImpl(saved: String?) : BatteryModel {
         val average = high
         val slope = f.slope(average)
         emptyZ = -1.0
-        var floor = 0.0
         for (i in 0 until spread.cells) {
             val z = spread.meanWhen(i, average + load * spread.ohm[i] / slope)
             if (z > emptyZ) { emptyZ = z; weakest = i }
-            floor = max(floor, spread.meanWhen(i, 0.0))
         }
-        usable = 1 - floor.coerceAtMost(0.5)
         emptyZ = emptyZ.coerceIn(-0.05, 0.6)
         val width = (fullZ - emptyZ) / STEPS
         var before = 0.0
@@ -389,7 +414,7 @@ class BatteryModelImpl(saved: String?) : BatteryModel {
         val slope = f.slope(emptyZ)
         CellCurve.shapeAt(emptyZ) { k, w -> grad[ChargeFilter.S0 + k] = (1 - part) / width * w / slope }
         val target = (100 * (f.z - emptyZ) / width).coerceIn(0.0, 100.0)
-        val error = sqrt(sq(100 * sqrt(f.varianceOf(grad))) + sq(target - shown) + sq(0.8))
+        val error = sqrt(sq(100 * sqrt(f.varianceOf(grad))) + sq(target - shown) + sq(CELL))
 
         val at = part * STEPS
         val k = at.toInt().coerceIn(0, STEPS - 1)
@@ -397,14 +422,15 @@ class BatteryModelImpl(saved: String?) : BatteryModel {
         val wh = f.capacityAh * spread.cells
 
         val doubt = f.capacitySigma
-        val capacity = f.capacityAh * usable
+        // What comes out between 100 and 0 %.
+        val capacity = f.capacityAh * width
         val start = labelSigma()
         estimate = BatteryEstimate(
             percent = shown.toFloat(),
             percentError = error.coerceAtMost(50.0).toFloat(),
             capacityAh = capacity.toFloat(),
-            // The meter's own scale is only good to a few percent, and nothing here can see that.
-            capacityErrorAh = (capacity * sqrt(sq(doubt) + sq(0.03))).toFloat(),
+            // The meter's scale is only good to a few percent, and the kind of cell may be one nobody measured.
+            capacityErrorAh = (capacity * sqrt(sq(doubt) + sq(0.06))).toFloat(),
             nominalAh = nominal()?.toFloat(),
             learned = (ln(start / doubt) / ln(start / 0.025)).coerceIn(0.0, 1.0).toFloat(),
             energyLeftWh = (left * wh).toFloat(),
@@ -431,6 +457,7 @@ class BatteryModelImpl(saved: String?) : BatteryModel {
                 "cells" to spread.cells.toDouble(),
                 "time" to lastMs.toDouble(),
                 "counted" to doubleArrayOf(lastOut, lastIn),
+                "like" to kind.toDouble(), "rests" to rests.save(),
                 "own" to doubleArrayOf(
                     labelUsed, tempC, quietSeconds, cycles, usualSq, usualAh, fullZ, shown, openSeconds,
                     chargePeakA, chargeLastA, topWait, tops,
@@ -450,10 +477,13 @@ class BatteryModelImpl(saved: String?) : BatteryModel {
         ownerAh = num("owner")?.toFloat().sane(2f, 400f)
         boardAh = num("board") ?: 0.0
         settings = BmsSettings(chem("chemistry"), num("full")?.toFloat(), num("empty")?.toFloat(), num("nominal")?.toFloat())
-        val kind = chem("kind") ?: return true // saved before the battery was ever seen
+        val chemistry = chem("kind") ?: return true // saved before the battery was ever seen
         val count = num("cells")?.toInt()?.takeIf { it in 1..200 } ?: return false
         val own = ChargeFilter.numbers(m["own"], 13) ?: return false
-        val f = ChargeFilter(CellCurve.of(kind), nominal() ?: 30.0, labelSigma())
+        val kinds = CellCurve.kinds(chemistry)
+        this.kind = num("like")?.toInt()?.takeIf { it in kinds.indices } ?: 0
+        rests.load(m["rests"])
+        val f = ChargeFilter(kinds[this.kind], nominal() ?: 30.0, labelSigma())
         val s = CellSpread(count)
         if (!f.load(m["filter"] as? Map<*, *> ?: return false)) return false
         if (!s.load(m["spread"] as? Map<*, *> ?: return false)) return false
@@ -475,6 +505,8 @@ class BatteryModelImpl(saved: String?) : BatteryModel {
     private fun forget() {
         filter = null
         rival = null
+        kind = 0
+        rests.clear()
         spread = CellSpread(0)
         estimate = null
         labelUsed = 0.0; lastMs = 0L; lastOut = -1.0; lastIn = -1.0; tempC = 25.0; quietSeconds = 0.0; cycles = 0.0
@@ -487,6 +519,8 @@ class BatteryModelImpl(saved: String?) : BatteryModel {
     }
 
     private companion object {
+        /** What the kind of cell leaves open about the percentage, points. */
+        const val CELL = 2.2
         /** Longer than this without a reading and anything may have happened meanwhile. */
         const val GAP = 90.0
         /** Seconds after connecting during which the shown number may still move freely. */

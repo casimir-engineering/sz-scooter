@@ -482,6 +482,20 @@ class RideController(context: Context) : Controller {
         }
     }
 
+    /** In rides from before the start's altitude was worked out backwards, that is done from their full recording, once. */
+    private fun levelOldRides() {
+        if (settings.startsLevelled) return
+        for (book in books.values) {
+            val store = book.store
+            val all = store.rides().map { it.startMs }.sorted()
+            for ((i, startMs) in all.withIndex()) if (book.recordings.has(startMs)) exportWorker.execute {
+                val ride = try { store.ride(startMs)?.let { r -> book.recordings.levelled(r, all.getOrNull(i - 1)?.let(store::ride)?.trace?.lastOrNull()).takeIf { it != r } } } catch (e: Exception) { Log.w(TAG, "Could not level an old ride", e); null }
+                if (ride != null) main.post { if (store.rides().any { it.startMs == startMs }) { store.add(ride); changed() } }
+            }
+        }
+        exportWorker.execute { main.post { settings.startsLevelled = true } }
+    }
+
     /** Until the battery is in reach again, its last voltages are those at the end of the last recorded ride. */
     private fun lookUpVolts() {
         if (settings.voltsLookedUp) return
@@ -762,13 +776,14 @@ class RideController(context: Context) : Controller {
         resumeUnfinishedRide()
         lookUpVolts()
         redrawOldRides()
+        levelOldRides()
         learnAgain()
     }
 
     private companion object {
         const val TAG = "SzScooterRide"
-        /** 1: with the board's own Ah counters, 0.8. */
-        const val LEARNING = 1
+        /** 1: with the board's own Ah counters, 0.8. 2: with the kind of cell, 0.9. */
+        const val LEARNING = 2
         const val NOTIFY_GAP_MS = 250L
         const val LINGER_MS = 30_000L
         const val SAVE_EVERY_MS = 15_000L

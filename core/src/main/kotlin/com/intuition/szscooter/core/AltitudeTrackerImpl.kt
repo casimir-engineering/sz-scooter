@@ -54,6 +54,9 @@ class AltitudeTrackerImpl : AltitudeTracker {
             else -> null
         }
 
+    /** The shape of the road comes from the air pressure, not from GPS. */
+    val byPressure get() = hasBaro()
+
     private fun hasBaro() = !baro.isNaN() && newest - baroMs <= 10_000
 
     override fun onPressure(timeMs: Long, hPa: Float) {
